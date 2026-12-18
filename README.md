@@ -24,6 +24,7 @@ A small procedural city with realistic, rigged human characters generated in Ble
 - `Tools/blender/characters.json` is the character roster: body shape, skin, hair, clothes, eye colour.
 - `Tools/blender/make_characters.py` generates the rigged FBX files, texture copies and a material manifest into `Assets/Game/Art/Characters`.
 - `Tools/blender/make_vehicle.py` generates the procedural sedan (`Assets/Game/Art/Vehicles`).
+- `Tools/blender/make_animations.py` converts CMU motion-capture BVH files (mocap.cs.cmu.edu, free for any use) into loopable idle, walk, jog and run clips (`Assets/Game/Art/Animations`).
 
 ```
 blender -b --python Tools/blender/make_characters.py -- Tools/blender/characters.json Assets/Game/Art/Characters

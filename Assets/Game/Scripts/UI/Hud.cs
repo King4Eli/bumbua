@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Utilities;
 
 namespace Bumbua
 {
@@ -13,7 +14,16 @@ namespace Bumbua
         PlayerController player;
         CityLayout city;
         bool paused, help, debug;
-        int stops;
+        public HeroId StartingHero { get; private set; } = HeroId.Zenith;
+        int stops, waypoint;
+        static readonly string[] Routes = { "Checkpoint", "Garden house", "Motor works", "Eastside supply", "Expressway", "Tunnel", "Beach" };
+        Vector3 Route => waypoint switch
+        {
+            1 => city.HomeEntrance, 2 => city.GarageEntrance, 3 => city.ShopEntrance,
+            4 => city.Highway, 5 => city.Tunnel, 6 => city.Beach, _ => Destination
+        };
+        static readonly Color Rescue = new Color(1f,.47f,.24f);
+        static readonly Color Muted = new Color(.7f,.78f,.84f);
         float rewardUntil, fps;
         GUIStyle label;
         static readonly Color Ink = new Color(.035f,.065f,.1f,.92f);
@@ -53,18 +63,39 @@ namespace Bumbua
             Cursor.visible = value;
         }
 
+        static bool padHints;
+        System.IDisposable inputSubscription;
+
+        void OnEnable()
+        {
+            padHints = Gamepad.current != null && Keyboard.current == null;
+            inputSubscription = InputSystem.onAnyButtonPress.Call(button =>
+            {
+                if (button.device is Gamepad) padHints = true;
+                else if (button.device is Keyboard || button.device is Mouse) padHints = false;
+            });
+        }
+
+        public static string PowerHint(HeroDef def, int index) =>
+            padHints ? def.padPowers[index] : def.powers[index];
+
         void OnDisable()
         {
+            inputSubscription?.Dispose();
             if (paused) Pause(false);
         }
 
         void Update()
         {
+            if (HeroLife.IsOpen || HeroWheel.Open) return;
             var kb = Keyboard.current;
             var pad = Gamepad.current;
             bool accept = kb?.enterKey.wasPressedThisFrame == true || pad?.buttonSouth.wasPressedThisFrame == true;
             if (player == null)
             {
+                if (PlayRequested) return;
+                if (kb?.leftArrowKey.wasPressedThisFrame == true || pad?.dpad.left.wasPressedThisFrame == true) SelectHero(-1);
+                if (kb?.rightArrowKey.wasPressedThisFrame == true || pad?.dpad.right.wasPressedThisFrame == true) SelectHero(1);
                 PlayRequested |= accept;
                 return;
             }
@@ -84,9 +115,13 @@ namespace Bumbua
                 return;
             }
             fps = Mathf.Lerp(fps, 1 / Mathf.Max(.001f, Time.unscaledDeltaTime), .08f);
-            if (Vector3.Distance(player.transform.position, Destination) < 10)
+            if (player.Dead) return;
+            if (kb?.nKey.wasPressedThisFrame == true) waypoint = (waypoint + 1) % Routes.Length;
+            if (!GameBootstrap.Review && CityDirector.Instance?.Sandbox != true && Vector3.Distance(player.transform.position, Destination) < 10)
             {
                 stops++;
+                HeroLife.Award(100);
+                HeroLife.Checkpoint();
                 rewardUntil = Time.time + 3;
                 PlayerPrefs.SetInt(SaveKey, stops);
                 PlayerPrefs.Save();
@@ -119,90 +154,162 @@ namespace Bumbua
             GUI.Label(new Rect(x,y,1000,size+12),value,label);
         }
 
+        void SelectHero(int delta)
+        {
+            int n = Heroes.All.Length;
+            StartingHero = (HeroId)(((int)StartingHero + delta + n) % n);
+        }
+
+        void Title(float w, float h)
+        {
+            var def = Heroes.Get(StartingHero);
+            float x = w / 2 - 430, y = h / 2 - 187;
+            var accent = Color.Lerp(def.glow, Mint, .3f);
+            Fill(new Rect(0,0,w,h), new Color(.022f,.044f,.079f));
+            // Layer the skyline behind the roster. Stable silhouettes avoid consuming the world seed.
+            for (int layer = 0; layer < 3; layer++)
+            {
+                float width = 20 + layer * 17;
+                for (int i = 0; i < w / width + 2; i++)
+                {
+                    float height = h * (.08f + .6f * Mathf.PerlinNoise(i * 1.618f, layer * .32f) - .1f * layer);
+                    float left = i * width;
+                    var tint = Color.Lerp(new Color(.035f,.073f,.11f), accent, .09f - layer * .04f);
+                    Fill(new Rect(left,h-height,width-1,height),tint);
+                    if (i % 5 == 2) Fill(new Rect(left+width/2,h-height-22,2,22),tint);
+                    for (int j = 1; j < 6; j++)
+                        if ((i*j + layer) % 4 < 2) Fill(new Rect(left+5,h-height+7*j,width*.38f,1),new Color(.95f,.82f,.61f,.22f));
+                }
+            }
+            Text(x,y,"B U M B U A     /     OPEN CITY",16,Mint);
+            Text(x,y+32,"Choose your",44,Color.white);
+            Text(x,y+84,"identity",52,Color.white);
+            Text(x,y+182,"Hold Tab or D-pad up to switch in the city.",16,Muted);
+            Text(x,y+212,"M or D-pad down opens the Field Office.",16,Muted);
+            Text(x,y+242,"Create a hero, build a team or start free roam.",16,Muted);
+            float right = x + 458;
+            Fill(new Rect(right,y,402,285),Ink);
+            Fill(new Rect(right,y,402,4),accent);
+            Text(right+22,y+22,$"{(int)StartingHero + 1:00}    /    {Heroes.All.Length:00}       {def.title.ToUpperInvariant()}",13,accent);
+            Text(right+22,y+52,def.name.ToUpperInvariant(),34,Color.white);
+            Text(right+22,y+106,def.tagline,14,Muted);
+            for (int i=0; i<def.powers.Length; i++) Text(right+22,y+151+27*i,PowerHint(def,i),16,Color.white);
+            if (PlayRequested)
+            {
+                Text(x,y+319,Progress < .52f ? "Building the skyline" : "Preparing the coast and city streets",18,accent);
+                Fill(new Rect(x,y+362,860,5), Ink);
+                Fill(new Rect(x,y+362,860*Progress,5),accent);
+                return;
+            }
+            for (int i = 0; i < Heroes.All.Length; i++)
+            {
+                var hero = Heroes.All[i];
+                var tab = new Rect(right+i*45,y+290,42,27);
+                Fill(tab,hero.id == StartingHero ? accent : Ink);
+                Text(tab.x+11,tab.y,$"{i+1:00}",13,hero.id == StartingHero ? Ink : Muted);
+                if (GUI.Button(tab, GUIContent.none, GUIStyle.none)) StartingHero = hero.id;
+            }
+            var play = new Rect(x,y+307,360,56);
+            Fill(play,play.Contains(Event.current.mousePosition) ? Color.white : Mint);
+            Text(x+20,y+318,"ENTER CITY      /      Enter or A",20,Ink);
+            if (GUI.Button(play, GUIContent.none, GUIStyle.none)) PlayRequested = true;
+            Text(right,y+337,"Left / Right or D-pad     Change character",15,Muted);
+        }
+
         void Map(float y)
         {
             Fill(new Rect(24,y,176,176),Ink);
-            const float span = 152;
-            float step = span / city.blocks;
+            const float span = 152f, half = 960f;
+            float Pixel(float v) => Mathf.InverseLerp(-half,half,v)*span;
+            var asphalt = new Color(.29f,.38f,.47f);
             for (int i = 0; i < city.Nodes; i++)
             {
-                var road = new Color(.34f,.43f,.49f);
-                Fill(new Rect(36+i*step,y+12,2,span+2),road);
-                Fill(new Rect(36,y+12+i*step,span+2,2),road);
+                float pixel = Pixel(city.RoadCenter(i));
+                Fill(new Rect(36+pixel,y+22,1,132),asphalt);
+                Fill(new Rect(46,y+12+pixel,132,1),asphalt);
             }
-            void Pin(Vector3 p, Color c)
+            Fill(new Rect(36,y+157,span,7),new Color(.18f,.44f,.58f));
+            Fill(new Rect(52,y+17,120,2),Muted);
+            Fill(new Rect(183,y+29,2,118),Muted);
+            void Pin(Vector3 p, Color c, float size)
             {
-                float x = Mathf.InverseLerp(city.RoadCenter(0),city.RoadCenter(city.blocks),p.x);
-                float z = Mathf.InverseLerp(city.RoadCenter(0),city.RoadCenter(city.blocks),p.z);
-                Fill(new Rect(33+x*span,y+9+(1-z)*span,8,8),c);
+                Fill(new Rect(36+Pixel(p.x)-size/2,y+12+Pixel(-p.z)-size/2,size,size),c);
             }
-            Pin(Destination,Gold);
+            Pin(city.HomeEntrance,Shield,4);
+            Pin(city.ShopEntrance,Shield,4);
+            Pin(city.GarageEntrance,Shield,4);
+            Pin(Route,Gold,7);
             foreach (var hunter in Hunter.All)
-                if (hunter != null && !hunter.IsDown && city.InsideCity(hunter.transform.position)) Pin(hunter.transform.position, Blood);
+                if (hunter != null && !hunter.IsDown && (hunter.HostileToPlayer || hunter.Partner))
+                    Pin(hunter.transform.position, hunter.Partner ? Shield : Blood,4);
+            if (CityDirector.Instance?.Target is Vector3 site) Pin(site,Rescue,8);
             var p = player.transform;
-            Pin(p.position,Mint);
-            Pin(p.position + p.forward * 44, new Color(.36f,1,.78f,.45f));
+            Pin(p.position,Ink,10);
+            Pin(p.position,Mint,6);
+            Pin(p.position + player.CameraTransform.forward.normalized * 95, Mint,3);
+        }
+
+        void Field(float w, float h)
+        {
+            var p = player.transform.position;
+            var director = CityDirector.Instance;
+            bool veil = player.Powers.InVeil;
+            if (!veil) Map(h-200);
+            Fill(new Rect(24,24,312,93),Ink);
+            Fill(new Rect(24,24,4,93),Mint);
+            string district = veil ? "The Veil" : city.District(p);
+            Text(39,30,$"{district.ToUpperInvariant()}     /     ${HeroLife.Balance:N0}",16,Mint);
+            Text(39,58,veil ? "Cross the stones to the ring" : HeroLife.Mission,15,Color.white);
+            Text(39,84,veil ? "R / X     Return to the city" : Time.time < rewardUntil ? "Checkpoint   +$100" :
+                $"N    {Routes[waypoint]}     {Vector3.Distance(p,Route):0} m",14,Gold);
+            if (!veil && director?.Target is Vector3 site)
+            {
+                Fill(new Rect(24,122,312,36),Ink);
+                Text(39,128,$"{director.Objective}     {Vector3.Distance(p,site):0} m",15,Rescue);
+            }
+            Fill(new Rect(w-220,24,196,93),Ink);
+            int minutes = (int)(cycle.timeOfDay*60);
+            Text(w-206,30,$"{minutes/60:00}:{minutes%60:00}     {(veil ? "Veil" : CityWeather.Forecast)}",20,Color.white);
+            Text(w-206,62,padHints ? "Up   Switch    Down   Office" : "Tab    Switch     M    Office",13,Mint);
+            Text(w-206,85,padHints ? "View   Help     R3   Interact" : "F1    Help      J    Interact",13,Muted);
+            if (player.CurrentVehicle == null && (player.Powers.Traversing || player.Powers.FastRunning))
+            {
+                Fill(new Rect(w-220,122,196,36),Ink);
+                Text(w-206,128,$"{player.Powers.TravelSpeed * 3.6f:0} km/h   /   {p.y:0} m",15,Mint);
+            }
         }
 
         void OnGUI()
         {
-            if (Event.current.type == EventType.Layout) return;
+            if (Event.current.type == EventType.Layout || HeroLife.IsOpen || HeroWheel.Open) return;
             label ??= new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold };
             float scale = Mathf.Min(Screen.width / 1024f, Screen.height / 640f);
             if (scale <= 0) return;
             var old = GUI.matrix;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale,scale,1));
             float w = Screen.width / scale, h = Screen.height / scale;
-            if (player == null || paused)
+            if (player == null) Title(w,h);
+            else if (paused)
             {
                 Fill(new Rect(0,0,w,h),Ink);
-                if (paused && help)
-                {
-                    Controls(w,h);
-                    GUI.matrix = old;
-                    return;
-                }
-                float x = w/2-210, y = h/2-(paused ? 175 : 120);
-                Fill(new Rect(x,y,54,5),Mint);
-                Text(x,y+14,paused ? "PAUSED" : "BUMBUA",52,Color.white);
-                if (player == null && PlayRequested)
-                {
-                    Text(x,y+104,Progress < .52f ? "Building streets and blocks" : "Preparing terrain and traffic",20,Mint);
-                    Fill(new Rect(x,y+158,420,6),Color.gray);
-                    Fill(new Rect(x,y+158,420*Progress,6),Mint);
-                }
-                else
-                {
-                    Text(x,y+92,paused ? "Esc / Start     Resume" : "Enter / A     Start driving or explore on foot",18,Mint);
-                    if (GUI.Button(new Rect(x,y+140,420,50),paused ? "RESUME" : "PLAY"))
-                    {
-                        if (paused) Pause(false); else PlayRequested = true;
-                    }
-                    if (paused)
-                    {
-                        Text(x,y+205,$"Volume   {AudioListener.volume:P0}      D-pad L/R",16,Color.white);
-                        Text(x,y+245,$"Look   {ThirdPersonCamera.LookScale:0.0}x      D-pad U/D",16,Color.white);
-                        if (GUI.Button(new Rect(x+310,y+205,48,32),"-")) Volume(-.1f);
-                        if (GUI.Button(new Rect(x+372,y+205,48,32),"+")) Volume(.1f);
-                        if (GUI.Button(new Rect(x+310,y+245,48,32),"-")) Look(-.1f);
-                        if (GUI.Button(new Rect(x+372,y+245,48,32),"+")) Look(.1f);
-                        Text(x,y+300,"F1 / View     Controls       F5     Performance",16,Mint);
-                    }
-                }
+                if (help) { Controls(w,h); GUI.matrix = old; return; }
+                float x = w/2-210, y = h/2-175;
+                Text(x,y+14,"PAUSED",52,Color.white);
+                Text(x,y+92,"Esc / Start     Resume",18,Mint);
+                if (GUI.Button(new Rect(x,y+140,420,50),"RESUME")) Pause(false);
+                Text(x,y+205,$"Volume   {AudioListener.volume:P0}      D-pad L/R",16,Color.white);
+                Text(x,y+245,$"Look   {ThirdPersonCamera.LookScale:0.0}x      D-pad U/D",16,Color.white);
+                if (GUI.Button(new Rect(x+310,y+205,48,32),"-")) Volume(-.1f);
+                if (GUI.Button(new Rect(x+372,y+205,48,32),"+")) Volume(.1f);
+                if (GUI.Button(new Rect(x+310,y+245,48,32),"-")) Look(-.1f);
+                if (GUI.Button(new Rect(x+372,y+245,48,32),"+")) Look(.1f);
+                Text(x,y+300,"F1 / View     Controls       F5     Performance",16,Mint);
             }
             else
             {
                 var car = player.CurrentVehicle;
                 var pos = player.transform.position;
-                Map(h-200);
-                Fill(new Rect(24,24,320,78),Ink);
-                Text(40,30,$"CITY RUN    /    {stops+1:00}       ${stops*100}",17,Mint);
-                Text(40,58,Time.time < rewardUntil ? "Checkpoint   +$100" :
-                    $"Reach the gold marker    {Vector3.Distance(pos,Destination):0} m",18,Gold);
-                Fill(new Rect(w-174,24,150,76),Ink);
-                int minutes = (int)(cycle.timeOfDay*60);
-                Text(w-154,30,$"{minutes/60:00}:{minutes%60:00}",26,Color.white);
-                Text(w-154,67,"F1 / View   Help",14,Mint);
+                Field(w,h);
                 if (car != null)
                 {
                     Fill(new Rect(w-218,h-95,194,71),Ink);
@@ -214,10 +321,10 @@ namespace Bumbua
                     prompt = car == null ? "F / Y     Enter vehicle" : "F / Y     Exit when stopped";
                 if (prompt != null)
                 {
-                    Fill(new Rect(w/2-165,h-72,330,48),Ink);
-                    Text(w/2-148,h-62,prompt,17,Mint);
+                    Fill(new Rect(w/2-165,h-222,330,48),Ink);
+                    Text(w/2-148,h-212,prompt,17,Mint);
                 }
-                if (debug) Text(24,108,$"{fps:0} FPS   {SystemInfo.graphicsDeviceName}   DLSS {graphics.DlssActive}   RT {graphics.RayTracingActive}",15,Color.white);
+                if (debug) Text(24,167,$"{fps:0} FPS   {SystemInfo.graphicsDeviceName}   DLSS {graphics.DlssActive}   RT {graphics.RayTracingActive}",15,Color.white);
                 CombatHud(w,h);
             }
             if (help && player != null) Controls(w,h);
@@ -234,6 +341,9 @@ namespace Bumbua
                 "1-9 0 - = [ ] \\    Select weapon       Q E / D-pad    Previous / next",
                 "G / RB    Hold to cook, release to throw a grenade       X / `    Holster",
                 "Tab / D-pad up    Character wheel       Heroes:  E  Q  LMB  RMB    Powers",
+                "R / X    Utility      J / R3    Talk or help      M / D-pad down    Field Office",
+                "N    Cycle map markers      F6    Change weather      Tab    Change identity",
+                "Flight    E / B    Space up, Ctrl down, Shift boost      Tap jump twice to launch",
                 "F / Y    Enter or exit       W / RT    Drive       S / LT    Brake or reverse",
                 "A D / left stick    Steer       Space / B    Handbrake",
                 "Esc / Start    Pause       T    Fast forward       Y key    Time speed",
@@ -252,7 +362,7 @@ namespace Bumbua
             if (combat == null || health == null) return;
             var shooter = combat.Shooter;
             var def = shooter.Current;
-            var hunters = HunterManager.Instance;
+            var director = CityDirector.Instance;
 
             // damage vignette: flash on hits, persistent when low
             float hurt = Mathf.Clamp01(1 - (Time.time - health.LastHitTime) / 0.6f) * 0.55f;
@@ -288,24 +398,16 @@ namespace Bumbua
             Fill(new Rect(bx, by - 4, 236 * hp, 12), hp < .3f ? Blood : Mint);
             Text(bx, by + 8, $"{health.Current:0}  HP      {health.Armor:0}  ARMOUR", 13, Color.white);
 
-            // heat meter, top centre
-            if (hunters != null)
+            if (director != null)
             {
-                float hx = w / 2 - 130;
-                Fill(new Rect(hx, 24, 260, 64), Ink);
-                if (hunters.NextWaveIn > 0)
-                    Text(hx + 16, 30, $"HUNTERS ARRIVE IN  {hunters.NextWaveIn:0}", 17, Gold);
-                else
-                {
-                    Text(hx + 16, 28, "HUNTED", 17, Blood);
-                    for (int i = 0; i < 5; i++)
-                        Fill(new Rect(hx + 118 + i * 26, 33, 20, 12), i < hunters.Heat ? Blood : new Color(1, 1, 1, .15f));
-                }
-                Fill(new Rect(hx + 16, 54, 228, 3), new Color(1, 1, 1, .12f));
-                Fill(new Rect(hx + 16, 54, 228 * hunters.HeatProgress, 3), Gold);
-                Text(hx + 16, 61, $"Hunters  {hunters.Alive}        Kills  {hunters.TotalKills}", 14, Color.white);
-                Text(hx + 268, 28, Reputation.Label, 15, Reputation.LabelColor);
-                Text(hx + 268, 50, $"{Reputation.Value:+0;-0;0}", 13, new Color(1, 1, 1, .7f));
+                float x = w / 2 - 140;
+                Fill(new Rect(x,24,280,68),Ink);
+                Text(x+14,29,$"{Reputation.Label}    {Reputation.Value:+0;-0;0}",15,Reputation.LabelColor);
+                for (int i = 0; i < 5; i++)
+                    Fill(new Rect(x+153+i*23,37,18,9), i < director.Wanted ? Blood : new Color(1,1,1,.18f));
+                Fill(new Rect(x+14,56,252*director.WantedProgress,2),Gold);
+                string activity = director.Sandbox ? "FREE ROAM" : director.Wanted > 0 ? $"WANTED   {director.Wanted}/5" : "CLEAR";
+                Text(x+14,62,activity+"     /     "+director.TeamStatus,13,Muted);
             }
 
             var powers = player.Powers;
@@ -315,14 +417,15 @@ namespace Bumbua
                 // hero panel: name, state, energy, powers
                 if (player.CurrentVehicle == null)
                 {
-                    float px = w - 300, py = h - 150;
-                    Fill(new Rect(px, py, 276, 126), Ink);
+                    float px = w - 324, py = h - 150;
+                    Fill(new Rect(px, py, 300, 126), Ink);
                     Fill(new Rect(px, py, 5, 126), hero.glow);
                     Text(px + 16, py + 6, hero.name.ToUpperInvariant(), 18, Color.white);
-                    Text(px + 150, py + 9, powers.Status, 13, hero.glow);
+                    Text(px + 171, py + 9, powers.Status, 13, hero.glow);
                     Fill(new Rect(px + 16, py + 32, 244, 6), new Color(1, 1, 1, .12f));
                     Fill(new Rect(px + 16, py + 32, 244 * powers.Energy / HeroPowers.EnergyMax, 6), powers.Energy < 20 ? Blood : hero.glow);
-                    for (int i = 0; i < hero.powers.Length; i++) Text(px + 16, py + 44 + i * 19, hero.powers[i], 12, new Color(1, 1, 1, .85f));
+                    if (powers.LeapCharge > 0) Fill(new Rect(px+16, py+32,244*powers.LeapCharge,6),Gold);
+                    for (int i = 0; i < hero.powers.Length; i++) Text(px + 16, py + 44 + i * 19, PowerHint(hero,i), 12, new Color(1, 1, 1, .85f));
                 }
                 if (player.CurrentVehicle == null && Cursor.lockState == CursorLockMode.Locked)
                 {
@@ -403,8 +506,8 @@ namespace Bumbua
         {
             if (Time.time < s_ToastUntil && s_Toast != null)
             {
-                Fill(new Rect(w / 2 - 180, h * 0.25f, 360, 40), Ink);
-                Text(w / 2 - 162, h * 0.25f + 8, s_Toast, 17, Gold);
+                Fill(new Rect(w / 2 - 233, h * 0.27f, 466, 40), Ink);
+                Text(w / 2 - 218, h * 0.27f + 8, s_Toast, 15, Gold);
             }
         }
 

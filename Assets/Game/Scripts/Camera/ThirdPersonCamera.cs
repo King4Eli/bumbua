@@ -60,6 +60,8 @@ namespace Bumbua
             if (vehicle) { m_Yaw = t.eulerAngles.y; m_Pitch = 12f; }
         }
 
+        public void FaceNorth() { m_Yaw = 0; m_Pitch = 12; }
+
         void Start()
         {
             Cursor.lockState = target == null ? CursorLockMode.None : CursorLockMode.Locked;
@@ -71,11 +73,14 @@ namespace Bumbua
         void LateUpdate()
         {
             if (target == null || Time.timeScale == 0) return;
+            var player = PlayerController.Instance;
+            var powers = player != null && player.transform == target && !m_VehicleMode ? player.Powers : null;
+            float dt = powers == null ? Time.deltaTime : powers.MovementDelta;
             var mouse = Mouse.current;
             Vector2 look = Vector2.zero;
             if (mouse != null && Cursor.lockState == CursorLockMode.Locked) look = mouse.delta.ReadValue() * mouseSensitivity;
             var gp = Gamepad.current;
-            if (gp != null) look += gp.rightStick.ReadValue() * 180f * Time.deltaTime;
+            if (gp != null) look += gp.rightStick.ReadValue() * 180f * dt;
             if (mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
             {
                 Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false;
@@ -85,9 +90,10 @@ namespace Bumbua
             if (InputBlocked) look = Vector2.zero;
             look *= LookScale * Mathf.Lerp(1f, Mathf.Clamp(m_AimFov / 58f, 0.25f, 1f), m_Aim);
             m_Yaw += look.x;
-            m_Pitch = Mathf.Clamp(m_Pitch - look.y, -35f, 70f);
+            m_Pitch = Mathf.Clamp(m_Pitch - look.y, -74f, 82f);
 
-            float dt = Time.deltaTime;
+            float momentum = Mathf.Clamp01((powers?.CameraSpeed ?? 0) / 50f);
+            float stature = powers != null ? player.ModelScale : 1;
             m_Aim = Mathf.MoveTowards(m_Aim, m_AimWanted && !m_VehicleMode ? 1f : 0f, dt * 6f);
             m_Kick = Mathf.Lerp(m_Kick, 0f, 1 - Mathf.Exp(-dt * 12f));
             m_KickYaw = Mathf.Lerp(m_KickYaw, 0f, 1 - Mathf.Exp(-dt * 12f));
@@ -113,12 +119,18 @@ namespace Bumbua
                                               m_Yaw + m_KickYaw + (Mathf.PerlinNoise(2.7f, t) - 0.5f) * 6f * shake,
                                               (Mathf.PerlinNoise(t, 5.1f) - 0.5f) * 4f * shake);
             Vector3 pivotOffset = m_VehicleMode ? carPivot : Vector3.Lerp(footPivot, new Vector3(0.62f, 1.58f, 0f), m_Aim);
+            bool airborne = powers != null && (powers.Flying || powers.Gliding);
+            if (!m_VehicleMode)
+            {
+                pivotOffset *= stature;
+                if (airborne) pivotOffset = new Vector3(.53f, 1.4f, 0);
+            }
             Vector3 rawPivot = target.position + Vector3.up * pivotOffset.y + (Quaternion.Euler(0, m_Yaw, 0) * Vector3.right) * pivotOffset.x;
-            float follow = m_VehicleMode ? 18f : 14f;
+            float follow = m_VehicleMode ? 18f : Mathf.Lerp(14, 39, momentum);
             m_SmoothedPivot = Vector3.Lerp(m_SmoothedPivot, rawPivot, 1 - Mathf.Exp(-dt * follow));
             if ((m_SmoothedPivot - rawPivot).sqrMagnitude > 25f) m_SmoothedPivot = rawPivot;
 
-            float wantDist = m_VehicleMode ? carDistance * m_Zoom : Mathf.Lerp(footDistance * m_Zoom, 1.45f, m_Aim);
+            float wantDist = m_VehicleMode ? carDistance * m_Zoom : Mathf.Lerp((footDistance * stature + (airborne ? .25f : 1.7f) * momentum) * m_Zoom, 1.45f, m_Aim);
             Vector3 dir = rot * Vector3.back;
             float dist = wantDist;
             if (Physics.SphereCast(m_SmoothedPivot, 0.25f, dir, out var hit, wantDist, Layers.MaskCameraCollision, QueryTriggerInteraction.Ignore))
@@ -132,7 +144,7 @@ namespace Bumbua
             if (cam != null)
             {
                 float speed = m_VehicleMode && m_TargetBody != null ? m_TargetBody.linearVelocity.magnitude : 0f;
-                float targetFov = Mathf.Lerp(58f + Mathf.Clamp01(speed / 50f) * 14f, m_AimFov, m_Aim);
+                float targetFov = Mathf.Lerp(58f + Mathf.Clamp01(speed / 50f) * 14f + momentum * (airborne ? 13f : 18f) + (InputBlocked ? 8 : 0), m_AimFov, m_Aim);
                 cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, 1 - Mathf.Exp(-dt * (m_Aim > 0.01f ? 14f : 3f)));
             }
         }

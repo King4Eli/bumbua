@@ -12,7 +12,7 @@ namespace Bumbua
     /// </summary>
     public class DayNightCycle : MonoBehaviour
     {
-        [Range(0, 24)] public float timeOfDay = 17.6f;
+        [Range(0, 24)] public float timeOfDay = 16.5f;
         public float minutesPerGameDay = 48f;
         public float maxSunElevation = 64f;
         public float sunLux = 110000f, moonLux = 0.8f;
@@ -80,7 +80,7 @@ namespace Bumbua
             Moon.transform.rotation = Quaternion.Euler(Mathf.Max(18f, -elevation * 0.8f), azimuth + 180f + 25f, 0);
 
             float sunUp = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-3f, 4f, elevation));
-            Sun.intensity = sunLux * sunUp;
+            Sun.intensity = sunLux * sunUp * Mathf.Lerp(1f, 0.32f, CityWeather.Rain);
             Sun.enabled = sunUp > 0.001f;
             float moonUp = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-6f, 2f, elevation));
             Moon.intensity = moonLux * moonUp;

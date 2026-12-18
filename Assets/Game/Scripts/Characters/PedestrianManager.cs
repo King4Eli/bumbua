@@ -40,9 +40,10 @@ namespace Bumbua
             var prefabs = m_Assets.pedestrianPrefabs;
             if (prefabs == null || prefabs.Length == 0) return;
             Vector3 c = m_Player != null ? m_Player.position : Vector3.zero;
+            c.y = 0;
             for (int attempt = 0; attempt < 25; attempt++)
             {
-                int bx = Random.Range(0, m_Layout.blocks), bz = Random.Range(0, m_Layout.blocks);
+                int bx = m_Layout.NearbyIndex(c.x, spawnMax, false), bz = m_Layout.NearbyIndex(c.z, spawnMax, false);
                 int corner = Random.Range(0, 4);
                 Vector3 a = m_Layout.SidewalkCorner(bx, bz, corner), b = m_Layout.SidewalkCorner(bx, bz, corner + 1);
                 Vector3 p = Vector3.Lerp(a, b, Random.value);
@@ -65,6 +66,8 @@ namespace Bumbua
             if (m_Timer > 0 || m_Player == null) return;
             m_Timer = 0.75f;
             Vector3 c = m_Player.position;
+            if (PlayerController.Instance?.Powers?.InVeil == true) return;
+            c.y = 0;
             int alive = 0;
             for (int i = m_Peds.Count - 1; i >= 0; i--)
             {

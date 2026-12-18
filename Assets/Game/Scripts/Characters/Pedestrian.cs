@@ -59,6 +59,30 @@ namespace Bumbua
             m_Target = m_Layout.SidewalkCorner(m_Bx, m_Bz, m_Corner);
         }
 
+        public void Greet(Vector3 from)
+        {
+            if (IsDown) return;
+            var toward = Vector3.ProjectOnPlane(from - transform.position, Vector3.up);
+            if (Reputation.Villain || (HunterManager.Instance != null && HunterManager.Instance.Heat > 0))
+            {
+                Flee(from);
+                return;
+            }
+            if (toward.sqrMagnitude > .01f) transform.rotation = Quaternion.LookRotation(toward);
+            m_IdleTimer = 2.5f;
+        }
+
+        bool admired;
+        void Flee(Vector3 from)
+        {
+            if (!m_Crossing && m_Panic <= 0 && Vector3.Dot(m_Target - transform.position, from - transform.position) > 0)
+            {
+                m_Clockwise = !m_Clockwise;
+                NextCorner();
+            }
+            m_Panic = 3f;
+        }
+
         void Update()
         {
             if (IsDown) return;
@@ -75,7 +99,16 @@ namespace Bumbua
             m_Panic = Mathf.Max(0, m_Panic - dt);
             // people run from a known villain
             var pl = PlayerController.Instance;
-            if (Reputation.Villain && pl != null && !pl.Dead && (pl.transform.position - transform.position).sqrMagnitude < 196f) m_Panic = 3f;
+            if (pl != null && !pl.Dead)
+            {
+                float distance = (pl.transform.position - transform.position).sqrMagnitude;
+                if (Reputation.Villain && distance < 196f) Flee(pl.transform.position);
+                else if (!admired && Reputation.Value >= 30 && distance < 36 && m_Panic <= 0 && !m_Crossing)
+                {
+                    admired = true;
+                    Greet(pl.transform.position);
+                }
+            }
             foreach (var v in VehicleController.All)
             {
                 if (v.Body == null || v.Body.isKinematic) continue;
@@ -138,11 +171,13 @@ namespace Bumbua
             if (IsDown) return;
             var rb = other.attachedRigidbody;
             if (rb == null || rb.isKinematic) return;
-            if (rb.GetComponent<VehicleController>() == null) return;
+            var vehicle = rb.GetComponent<VehicleController>();
+            if (vehicle == null) return;
             Vector3 v = rb.GetPointVelocity(transform.position + Vector3.up);
             if (v.magnitude < 4f) return;
             m_Health.Damage(new DamageInfo
             {
+                sourceTeam = vehicle.PlayerControlled ? Team.Player : Team.Civilian,
                 amount = 1000f, point = transform.position + Vector3.up, direction = v.normalized, source = rb.gameObject,
                 force = v * 0.85f + Vector3.up * Mathf.Min(6f, v.magnitude * 0.3f)
             });

@@ -10,6 +10,11 @@ namespace Bumbua
     public class GameBootstrap : MonoBehaviour
     {
         public int seed = 1337;
+#if UNITY_EDITOR
+        public static bool Review => UnityEditor.SessionState.GetBool("Bumbua.Review", false);
+#else
+        public static bool Review => false;
+#endif
         /// <summary>The generated city (null until the world is built).</summary>
         public static CityLayout Layout { get; private set; }
 
@@ -92,9 +97,10 @@ namespace Bumbua
             peds.Init(layout, assets, player.transform);
             if (!capture)
             {
-                var hunters = new GameObject("Hunters").AddComponent<HunterManager>();
-                hunters.transform.SetParent(transform, false);
-                hunters.Init(layout, assets, player);
+                gameObject.AddComponent<CityWeather>().Init(gfx, assets, cam);
+                gameObject.AddComponent<CityDirector>().Init(layout, assets, player);
+                gameObject.AddComponent<HeroLife>().Init(player, layout);
+                if (hud.StartingHero != HeroId.Civilian) player.Powers.Switch(hud.StartingHero, false);
             }
 
             // ---- UI ----

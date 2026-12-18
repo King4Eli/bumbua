@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Bumbua
 {
-    public enum Team { Player, Hunter, Civilian }
+    public enum Team { Player, Hunter, Civilian, Guardian }
 
     public struct DamageInfo
     {
@@ -36,6 +36,7 @@ namespace Bumbua
         public float Current { get; private set; }
         public float Armor { get; set; }
         public bool Dead => Current <= 0f;
+        float m_LastReported = -10f;
         public float LastHitTime { get; private set; } = -100f;
 
         public event Action<DamageInfo> Damaged;
@@ -77,6 +78,13 @@ namespace Bumbua
         public void Damage(DamageInfo info)
         {
             if (Dead || info.amount <= 0f) return;
+            bool byPlayer = info.sourceTeam == Team.Player && info.source != null;
+            var director = CityDirector.Instance;
+            if (director != null)
+            {
+                if (team == Team.Player && director.Sandbox) return;
+                if (byPlayer && director.IsPartner(this)) return;
+            }
             float dmg = info.amount >= 9999f ? info.amount : info.amount * damageScale;
             if (modifyDamage != null && info.amount < 9999f) dmg = modifyDamage(info, dmg);
             if (dmg <= 0f) return;
@@ -88,10 +96,15 @@ namespace Bumbua
             }
             Current = Mathf.Max(0f, Current - dmg);
             LastHitTime = Time.time;
+            if (byPlayer && team != Team.Player && (Dead || Time.time - m_LastReported > 1.5f))
+            {
+                m_LastReported = Time.time;
+                HunterManager.Instance?.ReportAttack(this);
+            }
             Damaged?.Invoke(info);
             if (Current <= 0f)
             {
-                if (info.sourceTeam == Team.Player && team != Team.Player && info.source != null) Reputation.OnKill(team);
+                if (byPlayer && team != Team.Player && director?.Sandbox != true) Reputation.OnKill(team);
                 Died?.Invoke(info);
             }
         }

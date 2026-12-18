@@ -27,7 +27,7 @@ namespace Bumbua
         public Rigidbody Body => m_Body;
         /// <summary>Exploded and burnt out: can't be driven or entered.</summary>
         public bool Wrecked { get; private set; }
-        bool m_Detonating;
+        bool m_Detonating, m_ReportedDamage;
         float m_BurnUntil, m_FxTimer;
         static Material s_Burnt;
 
@@ -36,6 +36,11 @@ namespace Bumbua
         {
             if (Wrecked || m_Detonating || amount <= 0) return;
             Condition = Mathf.Clamp01(Condition - amount / 700f);
+            if (!m_ReportedDamage && source == Team.Player && !PlayerControlled && Condition < .7f)
+            {
+                m_ReportedDamage = true;
+                HunterManager.Instance?.ReportCrime(7f, -1f);
+            }
             if (Condition <= 0f) StartCoroutine(Detonate(amount > 300f ? Random.Range(0.05f, 0.25f) : Random.Range(0.6f, 1.6f)));
         }
 
@@ -161,6 +166,9 @@ namespace Bumbua
             cabin.center = new Vector3(c.x, 1.13f, c.z + 0.1f);
             cabin.size = new Vector3(bounds.size.x * 0.82f, 0.45f, bounds.size.z * 0.5f);
 
+            // Measure in local space, then spawn physics at the final pose. Otherwise the
+            // interpolated body can snap to the origin and be recycled as distant traffic.
+            root.transform.SetPositionAndRotation(pos, rot);
             var rb = root.AddComponent<Rigidbody>();
             rb.mass = 1450f;
             rb.linearDamping = 0.02f;
@@ -171,7 +179,6 @@ namespace Bumbua
 
             var vc = root.AddComponent<VehicleController>();
             vc.SetupWheels(fl, fr, rl, rr);
-            root.transform.SetPositionAndRotation(pos, rot);
             return vc;
         }
 
@@ -244,6 +251,7 @@ namespace Bumbua
         /// <summary>Player hijacks / enters the car.</summary>
         public void TakeControl()
         {
+            if (m_Traffic != null && m_Traffic.enabled) HunterManager.Instance?.ReportCrime(12f, -2f);
             BecomePhysical();
             PlayerControlled = true;
         }
@@ -318,7 +326,11 @@ namespace Bumbua
                 if (m_Handbrake && !w.front) brake = maxBrakeTorque * 2f;
                 w.col.brakeTorque = brake;
                 var sf = w.col.sidewaysFriction;
-                sf.stiffness = (!w.front && m_Handbrake) ? 0.9f : (w.front ? 2.0f : 2.2f);
+                float grip = Mathf.Lerp(1f, .82f, CityWeather.Rain);
+                var ff = w.col.forwardFriction;
+                ff.stiffness = 1.6f * grip;
+                w.col.forwardFriction = ff;
+                sf.stiffness = grip * ((!w.front && m_Handbrake) ? 0.9f : (w.front ? 2.0f : 2.2f));
                 w.col.sidewaysFriction = sf;
             }
 

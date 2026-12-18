@@ -291,6 +291,8 @@ namespace Bumbua
                 {
                     if (h == last) continue;
                     if (!h.Dead && h.team == team && team != Team.Civilian) continue; // no friendly fire between hunters
+                    if (team == Team.Guardian && (h.team == Team.Civilian ||
+                        (h.team == Team.Player && (HunterManager.Instance == null || HunterManager.Instance.Heat == 0)))) continue;
                     last = h;
                     float dmg = def.damage * damageScale;
                     if (!h.Dead && hit.point.y - h.transform.position.y > 1.5f) dmg *= 2.5f; // headshot

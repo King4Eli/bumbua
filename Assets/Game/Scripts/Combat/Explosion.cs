@@ -191,6 +191,7 @@ namespace Bumbua
                 car.Body.AddTorque(Random.onUnitSphere * car.Body.mass * 2.5f * falloff * forceScale, ForceMode.Impulse);
                 car.TakeDamage(damage * 3.5f * falloff, team);
             }
+            WorldDamage.Impact(pos, radius, damage * forceScale);
         }
 
         static void Visuals(Vector3 pos, float radius)

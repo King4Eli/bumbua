@@ -57,7 +57,7 @@ namespace Bumbua
         void Update()
         {
             if (Shooter == null) return;
-            bool active = m_Player != null && m_Player.CanFight && Time.timeScale > 0;
+            bool active = m_Player != null && m_Player.CanFight && !HeroWheel.Open && !HeroLife.BlocksInput && Time.timeScale > 0;
             var kb = Keyboard.current;
             var mouse = Mouse.current;
             var pad = Gamepad.current;

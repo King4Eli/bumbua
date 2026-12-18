@@ -36,7 +36,7 @@ namespace Bumbua
         public bool Grounded => m_CC != null && m_CC.enabled && m_CC.isGrounded;
         public Transform CameraTransform => m_Cam != null ? m_Cam.transform : Camera.main.transform;
         public ThirdPersonCamera Cam => m_Cam;
-        public float VerticalVelocity => m_VelY;
+        public float VerticalVelocity => m_Powers != null && m_Powers.Traversing ? m_Powers.VerticalSpeed : m_VelY;
         public Vector3 Velocity => m_Planar + Vector3.up * m_VelY;
 
         /// <summary>Hands velocity back to normal movement (after flight, a swing, a super jump...).</summary>
@@ -57,6 +57,7 @@ namespace Bumbua
             float bindYaw = CharacterFactory.BuildModel(gameObject, prefab);
             var model = transform.Find("Model");
             m_ModelBase = model.localPosition;
+            m_RigScale = model.localScale.x;
             SetModelScale(scale);
             foreach (var t in model.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layers.Player;
             m_Anim.Rebind(bindYaw);
@@ -65,6 +66,7 @@ namespace Bumbua
         }
 
         Vector3 m_ModelBase;
+        float m_RigScale = 1f;
         public float ModelScale { get; private set; } = 1f;
 
         /// <summary>Scales the character (Goliath transformation) and its collision capsule.</summary>
@@ -73,7 +75,7 @@ namespace Bumbua
             var model = transform.Find("Model");
             if (model == null) return;
             ModelScale = scale;
-            model.localScale = Vector3.one * scale;
+            model.localScale = Vector3.one * (scale * m_RigScale);
             model.localPosition = m_ModelBase * scale;
             if (m_CC == null) return;
             m_CC.height = 1.8f * scale;
@@ -184,10 +186,15 @@ namespace Bumbua
         void Update()
         {
             var kb = Keyboard.current;
-            if (Time.timeScale == 0 || transitioning || Dead) return;
+            if (Time.timeScale == 0 || transitioning || Dead || HeroWheel.Open || HeroLife.BlocksInput) return;
             if (Time.time > m_NoticeUntil) Notice = null;
             if (CurrentVehicle != null && CurrentVehicle.Wrecked)
             {
+                if (CityDirector.Instance != null && CityDirector.Instance.Sandbox)
+                {
+                    ExitVehicle();
+                    return;
+                }
                 m_Health.Damage(new DamageInfo { amount = 10000f, explosive = true, force = Vector3.up * 9f + Random.onUnitSphere * 4f });
                 return;
             }
@@ -232,6 +239,7 @@ namespace Bumbua
                 return;
             }
 
+            float motionDt = m_Powers.MovementDelta;
             bool facing = m_Combat != null && m_Combat.WantsFacing;
             bool aimingDown = m_Combat != null && m_Combat.Shooter.Aiming;
             bool sprint = !aimingDown && (kb?.leftShiftKey.isPressed == true || (pad != null && pad.leftStickButton.isPressed));
@@ -239,22 +247,26 @@ namespace Bumbua
             float target = (walk ? walkSpeed : sprint ? sprintSpeed : aimingDown ? 2.2f : jogSpeed) * speedScale;
             Vector3 desired = wish * target;
             float accel = m_CC.isGrounded ? 12f : airControl;
-            m_Planar = Vector3.MoveTowards(m_Planar, desired, accel * target * Time.deltaTime * 0.5f + accel * Time.deltaTime);
+            float rate = accel * (target * .5f + 1);
+            if (m_Powers.FastRunning || m_Planar.magnitude > sprintSpeed * 2 && m_CC.isGrounded)
+                rate = Mathf.Max(rate, Vector3.Dot(m_Planar, desired) > 0 ? 185 : 390);
+            m_Planar = Vector3.MoveTowards(m_Planar, desired, rate * motionDt);
 
             if (facing)
             {
                 // aiming / shooting: face where the camera looks and strafe
-                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(fwd, Vector3.up), 1080f * Time.deltaTime);
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(fwd, Vector3.up), 1080f * motionDt);
             }
             else if (wish.sqrMagnitude > 0.01f)
             {
                 float turnSpeed = Mathf.Lerp(720f, 380f, m_Planar.magnitude / sprintSpeed);
+                if (m_Powers.FastRunning) turnSpeed = 1250;
                 Quaternion look = Quaternion.LookRotation(wish, Vector3.up);
-                transform.rotation = Quaternion.RotateTowards(transform.rotation, look, turnSpeed * Time.deltaTime);
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, look, turnSpeed * motionDt);
             }
 
-            m_Buffer -= Time.deltaTime;
-            m_Grace -= Time.deltaTime;
+            m_Buffer -= motionDt;
+            m_Grace -= motionDt;
             if (kb?.spaceKey.wasPressedThisFrame == true || pad?.buttonSouth.wasPressedThisFrame == true)
                 m_Buffer = 0.15f;
             if (m_CC.isGrounded && m_VelY <= 0)
@@ -267,8 +279,15 @@ namespace Bumbua
                 m_VelY = jumpSpeed * jumpScale;
                 m_Grace = m_Buffer = 0;
             }
-            m_VelY = Mathf.Max(-50, m_VelY + gravity * Time.deltaTime);
-            m_CC.Move((m_Planar + Vector3.up * m_VelY) * Time.deltaTime);
+            m_VelY = Mathf.Max(-50, m_VelY + gravity * motionDt);
+            var displacement = (m_Planar + Vector3.up * m_VelY) * motionDt;
+            int steps = m_Powers.FastRunning ? Mathf.Clamp(Mathf.CeilToInt(displacement.magnitude / 1.3f), 1, 14) : 1;
+            Vector3 before = transform.position;
+            for (int i = 0; i < steps; i++)
+            {
+                m_CC.Move(displacement / steps);
+                if (m_Powers.FastRunning) HeroCombat.Ram(transform, m_Planar, 1.1f);
+            }
 
             if ((m_CC.collisionFlags & CollisionFlags.Above) != 0) m_VelY = Mathf.Min(0, m_VelY);
 
@@ -276,15 +295,16 @@ namespace Bumbua
             if (transform.position.y < -50f) Teleport(new Vector3(0, 2, 0));
 
             float yaw = transform.eulerAngles.y;
-            float yawRate = Mathf.DeltaAngle(m_LastYaw, yaw) / Mathf.Max(Time.deltaTime, 1e-4f);
+            float yawRate = Mathf.DeltaAngle(m_LastYaw, yaw) / Mathf.Max(motionDt, 1e-4f);
             m_LastYaw = yaw;
-            m_YawVel = Mathf.Lerp(m_YawVel, yawRate, 1 - Mathf.Exp(-Time.deltaTime * 10f));
+            m_YawVel = Mathf.Lerp(m_YawVel, yawRate, 1 - Mathf.Exp(-motionDt * 10f));
 
-            Vector3 horizontal = m_CC.velocity; horizontal.y = 0;
+            Vector3 horizontal = (transform.position - before) / Mathf.Max(.0001f, motionDt); horizontal.y = 0;
+            if (m_Powers.FastRunning && (m_CC.collisionFlags & CollisionFlags.Sides) != 0) m_Planar = horizontal;
             if (m_CC.isGrounded)
             {
-                stride += horizontal.magnitude * Time.deltaTime;
-                if (stride >= Mathf.Lerp(.72f,1.32f,horizontal.magnitude / sprintSpeed))
+                stride += horizontal.magnitude * motionDt;
+                if (stride >= Mathf.Max(.72f, horizontal.magnitude * .105f))
                 {
                     stride = 0;
                     effects.PlayOneShot(step);
@@ -300,6 +320,7 @@ namespace Bumbua
         {
             if (Dead) return;
             Dead = true;
+            m_Powers.Rest();
             StopAllCoroutines(); // cancel a seat transition in progress
             StartCoroutine(Respawn(info));
         }
@@ -340,6 +361,7 @@ namespace Bumbua
 
             Destroy(corpseAnim.gameObject, 20f);
             Teleport(m_SpawnPoint);
+            m_Health.Configure(m_Powers.Hero.health, m_Powers.Hero.armor, 1, 50f);
             m_Health.ResetHealth(50f);
             SetVisible(true);
             Dead = false;
@@ -391,6 +413,12 @@ namespace Bumbua
                 return;
             }
             if (car.SpeedKmh > 8) { Warn("Wait for the car to slow down"); return; }
+            if (m_Powers.Transformed || m_Powers.Traversing || m_Powers.InVeil)
+            {
+                Warn("Return to normal movement before driving");
+                return;
+            }
+            m_Powers.EndTraversal();
             engine.Play();
             car.TakeControl();
             CurrentVehicle = car;

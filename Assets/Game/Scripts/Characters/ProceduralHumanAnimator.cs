@@ -69,7 +69,8 @@ namespace Bumbua
         /// <summary>Re-reads the skeleton after the model was swapped.</summary>
         public void Rebind(float seatYaw)
         {
-            m_Ready = false;
+            m_Ready = m_UseMocap = false;
+            m_Seat = m_Air = m_Lean = m_Speed = 0;
             Init();
             SeatYaw = seatYaw;
         }
@@ -181,14 +182,43 @@ namespace Bumbua
             return Quaternion.AngleAxis(deg, axis.normalized);
         }
 
-        void LateUpdate() => EvaluatePose(Time.deltaTime);
+        bool flying;
+        float pitch, bank;
+        Vector3 modelOrigin;
+        public Vector3 FlightUp => m_Model != null ? m_Model.up : transform.up;
+
+        public void SetFlight(float targetPitch, float targetBank, float dt)
+        {
+            if (!flying) modelOrigin = m_Model.localPosition;
+            flying = true;
+            float blend = 1 - Mathf.Exp(-dt * 8);
+            pitch = Mathf.Lerp(pitch, targetPitch, blend);
+            bank = Mathf.Lerp(bank, targetBank, blend);
+        }
+
+        public void ClearFlight()
+        {
+            if (!flying) return;
+            flying = false;
+            pitch = bank = 0;
+            m_Model.localPosition = modelOrigin;
+            m_Model.localRotation = m_UseMocap ? Quaternion.identity : Quaternion.Inverse(m_Root.localRotation);
+        }
+
+        // Power-specific arm IK must run after both the flight pose and normal locomotion.
+        public event System.Action PoseEvaluated;
+        void LateUpdate()
+        {
+            EvaluatePose(Time.deltaTime);
+            PoseEvaluated?.Invoke();
+        }
 
         public void EvaluatePose(float dt)
         {
             if (!m_Ready) return;
             if (m_UseMocap)
             {
-                if (!seated && grounded && m_Seat <= 0 && m_Air <= 0)
+                if (!flying && !seated && grounded && m_Seat <= 0 && m_Air <= 0)
                 {
                     if (m_Model != null) m_Model.localRotation = Quaternion.identity;
                     if (!m_Animator.enabled) m_Animator.enabled = true;
@@ -209,6 +239,14 @@ namespace Bumbua
                     Set(rToes, Quaternion.identity);
                 }
                 if (m_Model != null) m_Model.localRotation = Quaternion.Euler(0, SeatYaw, 0);
+            }
+            // Rotate the visible skeleton about its pelvis. The collision capsule stays upright.
+            if (flying && m_Model != null)
+            {
+                var tilt = Quaternion.Euler(pitch, 0, bank);
+                var pivot = Vector3.Scale(m_Model.localScale, hipsBindRootPos);
+                m_Model.localPosition = modelOrigin + pivot - tilt * pivot;
+                m_Model.localRotation = tilt * Quaternion.Inverse(m_Root.localRotation);
             }
             m_Time += dt;
             m_Speed = Mathf.Lerp(m_Speed, seated ? 0 : speed, 1 - Mathf.Exp(-dt * 8f));
@@ -235,7 +273,7 @@ namespace Bumbua
             lThigh = Mathf.Lerp(lThigh, 25f, m_Air); rThigh = Mathf.Lerp(rThigh, 10f, m_Air);
             lKnee = Mathf.Lerp(lKnee, 45f, m_Air); rKnee = Mathf.Lerp(rKnee, 30f, m_Air);
             // Raise the knees and extend the shins towards the pedals above the sedan floor.
-            lThigh = Mathf.Lerp(lThigh, 107f, m_Seat); rThigh = Mathf.Lerp(rThigh, 107f, m_Seat);
+            lThigh = Mathf.Lerp(lThigh, 109f, m_Seat); rThigh = Mathf.Lerp(rThigh, 109f, m_Seat);
             lKnee = Mathf.Lerp(lKnee, 42f, m_Seat); rKnee = Mathf.Lerp(rKnee, 42f, m_Seat);
 
             if (lUpperLeg != null) Set(lUpperLeg, Flex(lUpperLeg.dir, lThigh));
@@ -281,6 +319,21 @@ namespace Bumbua
                 Set(rUpperArm, Quaternion.AngleAxis(-rSwing, Vector3.right) * Quaternion.AngleAxis(armOut, Vector3.forward) * rArmRest);
             if (lLowerArm != null) Set(lLowerArm, Flex(lLowerArm.dir, lElbow));
             if (rLowerArm != null) Set(rLowerArm, Flex(rLowerArm.dir, rElbow));
+
+            if (flying)
+            {
+                float stream = Mathf.InverseLerp(10, 68, pitch);
+                Set(neck, Quaternion.Euler(-28 * stream, 0, 0));
+                Set(head, Quaternion.Euler(-33 * stream, 0, 0));
+                Set(lUpperLeg, Quaternion.Euler(Mathf.Lerp(-12, 3, stream), 0, 0));
+                Set(rUpperLeg, Quaternion.Euler(6, 0, 0));
+                Set(lLowerLeg, Quaternion.Euler(Mathf.Lerp(25, 5, stream), 0, 0));
+                Set(rLowerLeg, Quaternion.Euler(8, 0, 0));
+                Set(lFoot, Quaternion.Euler(38, 0, 0));
+                Set(rFoot, Quaternion.Euler(38, 0, 0));
+                Set(lUpperArm, Quaternion.Euler(12, 0, -10 * (1 - stream)) * lArmRest);
+                Set(rUpperArm, Quaternion.Euler(12, 0, 10 * (1 - stream)) * rArmRest);
+            }
 
             // relaxed finger curl
             CurlFingers(lFingers, -1, Mathf.Lerp(18f, 55f, Mathf.Max(run, m_Seat)));

@@ -7,7 +7,7 @@ namespace Bumbua.EditorTools
 {
     /// <summary>
     /// Development helper: lets command-line tools drive an open editor by writing a command into
-    /// Temp/bumbua_cmd.txt (refresh | setup | play | stop | shots | pose). "shots" plays the Main scene with
+    /// Temp/bumbua_cmd.txt (refresh | setup | play | stop | shots | pose | citycheck). "shots" plays the Main scene with
     /// the ShotDirector review camera and stops play mode when the shots are done.
     /// </summary>
     [InitializeOnLoad]
@@ -42,6 +42,7 @@ namespace Bumbua.EditorTools
             {
                 case "refresh": AssetDatabase.Refresh(); break;
                 case "pose": CheckPlayerPose.Run(); break;
+                case "citycheck": CheckOpenCity.Run(); break;
                 case "setup":
                     if (EditorApplication.isPlaying) { EditorApplication.isPlaying = false; File.WriteAllText(CmdFile, cmd); break; }
                     try { ProjectSetup.Setup(); File.WriteAllText(Path.Combine(Temp, "bumbua_setup_done.txt"), "ok"); }

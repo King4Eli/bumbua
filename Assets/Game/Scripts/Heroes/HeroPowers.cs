@@ -10,14 +10,27 @@ namespace Bumbua
     /// E special/movement, Space/Ctrl/Shift for movement. Gamepad: RT, LT, RB, B, A, LB, L3.
     /// </summary>
     [DefaultExecutionOrder(-5)]
-    public class HeroPowers : MonoBehaviour
+    public partial class HeroPowers : MonoBehaviour
     {
-        enum MoveMode { Normal, Fly, Swing, Climb, Zip, Glide }
+        enum MoveMode { Normal, Fly, Swing, Climb, Zip, Glide, Leap }
 
         public HeroDef Hero { get; private set; }
         public float Energy { get; private set; } = 100f;
         public const float EnergyMax = 100f;
         public float SwitchedAt { get; private set; } = -100f;
+        public float VerticalSpeed => m_Vel.y;
+        public void EndTraversal() => ExitModes();
+        void OnDestroy() => m_Veil?.Dispose();
+        public bool Flying => m_Move == MoveMode.Fly;
+        public bool WebMoving => m_Move == MoveMode.Swing || m_Move == MoveMode.Climb;
+        public bool Gliding => m_Move == MoveMode.Glide;
+        public bool FastRunning => m_SpeedMode;
+        public bool Traversing => m_Move != MoveMode.Normal;
+        public float LeapCharge => Mathf.Clamp01(m_Charge);
+        public bool StealthActive => Time.time < m_StealthUntil;
+        public bool InVeil => m_Veil != null && m_Veil.Active;
+        public float TravelSpeed => Traversing ? m_Vel.magnitude : m_P.Velocity.magnitude;
+        static bool Sandbox => CityDirector.Instance != null && CityDirector.Instance.Sandbox;
         public bool Transformed => m_Transformed;
         public bool ShieldActive => Time.time < m_ShieldUntil;
         /// <summary>Short state shown on the HUD (FLYING, OVERCLOCK...).</summary>
@@ -25,14 +38,19 @@ namespace Bumbua
         {
             get
             {
+                if (InVeil) return "IN THE VEIL";
+                if (m_Move == MoveMode.Leap) return m_Slam ? "SLAM" : "TITAN LEAP";
+                if (LeapCharge > 0) return $"CHARGE {LeapCharge:P0}";
+                if (StealthActive) return "STEALTH";
+                if (m_Reflex) return "REFLEX";
+                if (ShieldActive) return "SHIELDED";
                 if (m_Move == MoveMode.Fly) return Hero.id == HeroId.Malice ? "LEVITATING" : "FLYING";
                 if (m_Move == MoveMode.Swing) return "SWINGING";
                 if (m_Move == MoveMode.Climb) return "WALL CRAWL";
                 if (m_Move == MoveMode.Glide) return "GLIDING";
                 if (m_SlowMo) return "OVERCLOCK";
                 if (m_SpeedMode) return "HYPER SPEED";
-                if (m_Transformed) return m_HeldCar != null ? "RAGE  /  HOLDING CAR" : "RAGE";
-                if (ShieldActive) return "WARDED";
+                if (m_Transformed) return m_HeldCar != null ? "HOLDING CAR" : "RAGE";
                 return "";
             }
         }
@@ -56,7 +74,7 @@ namespace Bumbua
         Vector3 m_ArmDir;
 
         // input, sampled once per frame before the controller moves
-        bool m_PrimaryDown, m_PrimaryHeld, m_AimHeld, m_SecondaryDown, m_SpecialDown, m_JumpHeld, m_JumpDown, m_JumpUp, m_Descend, m_Boost;
+        bool m_PrimaryDown, m_PrimaryHeld, m_AimHeld, m_SecondaryDown, m_SpecialDown, m_JumpHeld, m_JumpDown, m_UtilityDown, m_Descend, m_Boost;
 
         static WeaponDef s_Pulse, s_Missile, s_Arcane, s_Void;
 
@@ -72,6 +90,7 @@ namespace Bumbua
             m_Combat = player.Combat;
             m_Health = player.Health;
             m_P.MoveOverride = MoveOverride;
+            m_P.Anim.PoseEvaluated += ApplyPowerPose;
             m_CurrentPrefab = GameAssets.Instance != null ? GameAssets.Instance.playerPrefab : null;
             s_Pulse ??= new WeaponDef { name = "Pulse", mode = FireMode.Rocket, energy = true, energyColor = new Color(0.25f, 0.9f, 1f), projectileSpeed = 110f, blastRadius = 2.8f, blastDamage = 150f };
             s_Missile ??= new WeaponDef { name = "Micro-missile", mode = FireMode.Rocket, projectileSpeed = 40f, blastRadius = 3.5f, blastDamage = 170f };
@@ -81,12 +100,15 @@ namespace Bumbua
         }
 
         // ------------------------------------------------------------------ switching
-        public bool CanSwitch => m_P != null && !m_P.Dead && m_P.CurrentVehicle == null && Time.time - SwitchedAt > 0.8f;
+        public bool CanSwitch => m_P != null && m_P.CanFight && Time.time - SwitchedAt > 0.2f;
 
         public void Switch(HeroId id, bool fx)
         {
-            var def = Heroes.Get(id);
+            if (!m_P.CanFight) return;
+            var def = HeroLife.Identity(Heroes.Get(id));
             if (def == null) return;
+            bool continueFlight = Flying && def.flySpeed > 0;
+            Vector3 incoming = m_Vel;
             ExitModes();
             var prefab = ResolvePrefab(def);
             float ratio = m_Health.max > 0 ? m_Health.Current / m_Health.max : 1f;
@@ -108,6 +130,7 @@ namespace Bumbua
             m_Health.modifyDamage = ModifyDamage;
 
             bool civilian = id == HeroId.Civilian;
+            m_P.Cam?.SetAim(false, 0);
             m_Combat.enabled = civilian;
             m_Combat.Shooter.Holstered = !civilian;
             m_Combat.Shooter.Trigger = m_Combat.Shooter.Aiming = false;
@@ -118,6 +141,11 @@ namespace Bumbua
             m_P.Anim.maxAnimSpeed = 1.3f;
             Energy = EnergyMax;
             SwitchedAt = Time.time;
+            if (continueFlight)
+            {
+                m_Move = MoveMode.Fly;
+                m_Vel = Vector3.ClampMagnitude(incoming, def.flyBoost);
+            }
 
             if (fx)
             {
@@ -134,7 +162,7 @@ namespace Bumbua
             }
         }
 
-        GameObject ResolvePrefab(HeroDef def)
+        public static GameObject ResolvePrefab(HeroDef def)
         {
             var a = GameAssets.Instance;
             if (a == null) return null;
@@ -159,25 +187,52 @@ namespace Bumbua
 
         float ModifyDamage(DamageInfo info, float dmg)
         {
-            if (ShieldActive) return 0f;
+            if (Sandbox || ShieldActive || m_Reflex && !info.explosive) return 0f;
+            if (Hero.id == HeroId.Zenith && !info.explosive && info.amount < 9999) return 0f;
             if (Hero.id == HeroId.Zenith && info.explosive) return info.amount * 0.5f; // weakness: blasts get through
             if (Hero.id == HeroId.Volt && m_SpeedMode && !info.explosive && Random.value < 0.6f) return 0f; // too fast to hit
             return dmg;
         }
 
+        public void Rest()
+        {
+            ExitModes();
+            Energy = EnergyMax;
+            m_P.SetVelocity(Vector3.zero);
+        }
+
+        void OnDisable()
+        {
+            TimeControl.Release("overclock");
+            TimeControl.Release("reflex");
+        }
+
         void ExitModes()
         {
-            if (m_Move == MoveMode.Fly || m_Move == MoveMode.Glide || m_Move == MoveMode.Swing || m_Move == MoveMode.Zip || m_Move == MoveMode.Climb)
-            {
-                if (m_P.CC.enabled) m_P.SetVelocity(m_Vel * 0.5f);
-                Upright();
-            }
+            StopAllCoroutines();
+            if (InVeil) m_Veil.Leave(m_P);
+            if (Traversing && m_P.CC.enabled) m_P.SetVelocity(Vector3.ClampMagnitude(m_Vel, 17f));
+            if (m_SpeedMode) m_P.SetVelocity(Vector3.ClampMagnitude(m_P.Velocity, 9f));
+            Upright();
+            m_P.Anim.ClearFlight();
             m_Move = MoveMode.Normal;
+            m_Slam = m_Reflex = false;
+            m_Charge = m_StealthUntil = m_ArmUntil = m_Cooldown = m_FxTimer = m_ReflexUntil = 0;
+            m_LastJump = -1f;
+            TimeControl.Release("reflex");
             DropCar(Vector3.zero);
             ReleaseLevitate(false);
             if (m_SlowMo) { m_SlowMo = false; TimeControl.Release("overclock"); }
             m_SpeedMode = false;
-            if (m_Transformed) { m_Transformed = false; m_P.SetModelScale(Hero != null ? Hero.scale : 1f); }
+            if (m_Transformed)
+            {
+                m_Transformed = false;
+                if (!m_P.Dead) m_Health.Configure(Hero.health, Hero.armor, m_Health.Current / m_Health.max, 0);
+                m_Health.damageScale = Hero.damageScale;
+                m_P.airControl = 2.5f;
+            }
+            if (Hero != null && !Mathf.Approximately(m_P.ModelScale, Hero.scale)) m_P.SetModelScale(Hero.scale);
+            m_P.Anim.maxAnimSpeed = 1.3f;
             m_P.speedScale = 1f;
             m_P.suppressJump = false;
             m_ShieldUntil = 0;
@@ -200,7 +255,7 @@ namespace Bumbua
             m_SpecialDown = !block && (kb?.eKey.wasPressedThisFrame == true || pad?.buttonEast.wasPressedThisFrame == true);
             m_JumpHeld = kb?.spaceKey.isPressed == true || pad?.buttonSouth.isPressed == true;
             m_JumpDown = kb?.spaceKey.wasPressedThisFrame == true || pad?.buttonSouth.wasPressedThisFrame == true;
-            m_JumpUp = kb?.spaceKey.wasReleasedThisFrame == true || pad?.buttonSouth.wasReleasedThisFrame == true;
+            m_UtilityDown = !block && (kb?.rKey.wasPressedThisFrame == true || pad?.buttonWest.wasPressedThisFrame == true);
             m_Descend = kb?.leftCtrlKey.isPressed == true || pad?.leftShoulder.isPressed == true;
             m_Boost = kb?.leftShiftKey.isPressed == true || pad?.leftStickButton.isPressed == true;
             // scripted input (review tooling)
@@ -212,19 +267,15 @@ namespace Bumbua
         {
             if (m_P == null || Hero == null || Time.timeScale == 0) return;
             float dt = Time.deltaTime;
-            if (m_P.Dead || m_P.CurrentVehicle != null)
-            {
-                if (m_Move != MoveMode.Normal || m_HeldCar != null || m_SlowMo || m_Transformed || m_SpeedMode)
-                {
-                    m_Move = MoveMode.Normal;
-                    DropCar(Vector3.zero);
-                    if (m_SlowMo) { m_SlowMo = false; TimeControl.Release("overclock"); }
-                    m_SpeedMode = false;
-                    m_P.speedScale = 1f;
-                }
-                return;
-            }
+            if (!m_P.CanFight || HeroWheel.Open || HeroLife.BlocksInput) return;
             ReadInput();
+            if (Sandbox) Energy = EnergyMax;
+            UpdateUtility();
+            if (m_JumpDown && Hero.flySpeed > 0)
+            {
+                if (!Flying && Time.time - m_LastJump < 0.34f && !m_P.Grounded) ToggleFlight();
+                m_LastJump = Time.time;
+            }
             m_Cooldown -= dt;
             float realDt = Time.unscaledDeltaTime;
             Energy = Mathf.Min(EnergyMax, Energy + Hero.energyRegen * realDt * (Draining ? 0f : 1f));
@@ -248,6 +299,7 @@ namespace Bumbua
 
         bool Spend(float amount)
         {
+            if (Sandbox) return true;
             if (Energy < amount) { Hud.Toast(Hero.name + ": not enough " + (Hero.id == HeroId.Arcanist ? "mana" : Hero.id == HeroId.Aegis ? "suit power" : "energy")); return false; }
             Energy -= amount;
             return true;
@@ -255,6 +307,7 @@ namespace Bumbua
 
         bool Drain(float perSecond, float dt)
         {
+            if (Sandbox) return true;
             Energy -= perSecond * dt;
             if (Energy > 0) return true;
             Energy = 0;
@@ -298,6 +351,7 @@ namespace Bumbua
                 if (m_Combo == 2) { damage *= 2f; force *= 2.2f; }
             }
             Arm(dir, 0.18f, combo && m_Combo == 1);
+            if (damage >= 400) WorldDamage.Impact(Chest + dir * reach, radius * m_P.ModelScale, damage * .65f);
             return HeroCombat.Melee(transform, dir, reach * m_P.ModelScale, radius * m_P.ModelScale, damage, force, carForce);
         }
 
@@ -342,6 +396,7 @@ namespace Bumbua
                 m_ScorchTimer = 0.07f;
                 Fx.Emit(FxKind.Fire, rh.point + rh.normal * 0.1f, rh.normal * 1.5f + Vector3.up, 0.35f, 0.2f, 0.6f, new Color(8f, 3f, 0.6f), new Color(2f, 0.3f, 0.05f), 1f, 1f);
                 Fx.Emit(FxKind.Spark, rh.point, (rh.normal + Random.insideUnitSphere).normalized * 6f, 0.4f, 0.04f, 0.02f, new Color(8f, 4f, 1f), new Color(3f, 0.6f, 0.1f), -9f, 0.5f, false, 0.02f);
+                if (h == null && car == null) WorldDamage.Impact(rh.point, 1.6f, dps * .16f);
                 if (h == null && car == null) Fx.Decal(DecalKind.Scorch, rh.point + rh.normal * 0.15f, rh.normal, Random.Range(0.3f, 0.5f), 60f);
             }
         }
@@ -393,20 +448,19 @@ namespace Bumbua
                 if (m_SlowMo) TimeControl.Request("overclock", 0.3f); else TimeControl.Release("overclock");
             }
             if (m_SlowMo && !Drain(14f, realDt)) { m_SlowMo = false; TimeControl.Release("overclock"); }
-            float timeComp = m_SlowMo ? 1f / Mathf.Max(0.05f, Time.timeScale) : 1f;
-            m_P.speedScale = (m_SpeedMode ? 7f : 1f) * timeComp;
+            m_P.speedScale = m_SpeedMode ? 14f : 1f;
             m_P.airControl = m_SpeedMode ? 14f : 2.5f;
-            m_P.Anim.maxAnimSpeed = m_SpeedMode ? 5f : 1.3f;
+            m_P.Anim.maxAnimSpeed = m_SpeedMode ? 4f : 1.3f;
             Vector3 v = m_P.Velocity;
             v.y = 0;
             if (m_SpeedMode && v.magnitude > 8f)
             {
-                HeroCombat.Ram(transform, v, 1.1f);
                 m_FxTimer -= dt;
                 if (m_FxTimer <= 0)
                 {
                     m_FxTimer = 0.02f;
-                    Vector3 foot = (Random.value < 0.5f ? m_LFoot : m_RFoot) != null ? (Random.value < 0.5f ? m_LFoot : m_RFoot).position : transform.position;
+                    var shoe = Random.value < 0.5f ? m_LFoot : m_RFoot;
+                    Vector3 foot = shoe != null ? shoe.position : transform.position;
                     Fx.Emit(FxKind.Spark, foot + Random.insideUnitSphere * 0.2f, Random.insideUnitSphere * 2f, 0.35f, 0.06f, 0.02f, Hero.glow * 7f, Hero.glow, 0f, 1f, false, 0.05f);
                     if (Random.value < 0.15f) BeamFx.Lightning(Chest, Chest - v.normalized * 3f + Random.insideUnitSphere, Hero.glow, 0.06f);
                 }
@@ -450,6 +504,7 @@ namespace Bumbua
                 foreach (var h in Health.All)
                 {
                     if (h == null || h.Dead || hit.Contains(h) || h.team == Team.Player) continue;
+                    if (!h.TryGetComponent<Hunter>(out var foe) || !foe.HostileToPlayer) continue;
                     float d = Vector3.Distance(h.transform.position + Vector3.up * 1.2f, to);
                     if (d < best) { best = d; next = h; }
                 }
@@ -459,7 +514,7 @@ namespace Bumbua
 
         void UpdateGoliath(float dt)
         {
-            if (m_SpecialDown)
+            if (m_SpecialDown && !Traversing)
             {
                 if (!m_Transformed && Energy >= 30f) StartCoroutine(TransformRoutine(true));
                 else if (m_Transformed) StartCoroutine(TransformRoutine(false));
@@ -467,16 +522,9 @@ namespace Bumbua
             bool grounded = m_P.Grounded;
             if (m_Transformed)
             {
-                if (!Drain(3.5f, dt)) StartCoroutine(TransformRoutine(false));
-                // titan leap: hold to charge, release to jump
-                if (grounded && m_JumpHeld) m_Charge = Mathf.Min(1.2f, m_Charge + dt);
-                if (grounded && !m_JumpHeld && m_Charge > 0f)
-                {
-                    float c = Mathf.Clamp01(m_Charge);
-                    m_P.SetVelocity(FlatCamForward * (5f + 16f * c) + Vector3.up * (10f + 18f * c));
-                    Explosion.Shockwave(transform.position, 3f + 3f * c, 0f, gameObject, Team.Player, 0.6f);
-                    m_Charge = 0f;
-                }
+                if (!Traversing && !Drain(3.5f, dt)) { StartCoroutine(TransformRoutine(false)); return; }
+                if (grounded && m_JumpHeld && !Traversing) m_Charge = Mathf.Min(1, m_Charge + dt);
+                if (grounded && !m_JumpHeld && m_Charge > 0f) LaunchLeap();
                 // hard landing: shockwave
                 if (grounded && !m_WasGrounded && m_PrevVelY < -13f)
                 {
@@ -500,6 +548,7 @@ namespace Bumbua
         {
             if (on == m_Transformed) yield break;
             m_Transformed = on;
+            m_Charge = 0;
             m_P.suppressJump = on;
             float from = m_P.ModelScale, to = on ? 1.7f : Hero.scale;
             m_Health.Configure(on ? 3200f : Hero.health, 0f, m_Health.Current / m_Health.max, 0f);
@@ -511,9 +560,11 @@ namespace Bumbua
             if (on) CombatAudio.Hurt(Chest, 0.45f);
             for (float t = 0; t < 1f; t += Time.deltaTime / 0.5f)
             {
+                if (on != m_Transformed) yield break;
                 m_P.SetModelScale(Mathf.Lerp(from, to, Mathf.SmoothStep(0, 1, t)));
                 yield return null;
             }
+            if (on != m_Transformed) yield break;
             m_P.SetModelScale(to);
             Bind();
         }
@@ -530,6 +581,7 @@ namespace Bumbua
             }
             if (best == null) { Hud.Toast("No car within reach"); return; }
             best.BecomePhysical();
+            best.Body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             best.Body.isKinematic = true;
             m_HeldCar = best;
             CombatAudio.Bounce(best.transform.position);
@@ -541,6 +593,7 @@ namespace Bumbua
             var car = m_HeldCar;
             m_HeldCar = null;
             car.Body.isKinematic = false;
+            car.Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             car.Body.linearVelocity = velocity;
             car.Body.angularVelocity = Random.onUnitSphere * (velocity.sqrMagnitude > 1 ? 2f : 0.3f);
             if (velocity.sqrMagnitude > 1) { CombatAudio.Shot(ShotSound.Throw, car.transform.position, 0.5f); Shooter.MakeNoise(car.transform.position, 60f, Team.Player); }
@@ -572,7 +625,7 @@ namespace Bumbua
         {
             var targets = new System.Collections.Generic.List<Transform>();
             foreach (var h in Hunter.All)
-                if (h != null && !h.IsDown && Vector3.Distance(h.transform.position, transform.position) < 90f) targets.Add(h.transform);
+                if (h != null && h.HostileToPlayer && !h.IsDown && Vector3.Distance(h.transform.position, transform.position) < 90f) targets.Add(h.transform);
             targets.Sort((a, b) => Vector3.Distance(a.position, transform.position).CompareTo(Vector3.Distance(b.position, transform.position)));
             Vector3 fallback = AimPoint(150f);
             for (int i = 0; i < 8; i++)
@@ -595,7 +648,7 @@ namespace Bumbua
             {
                 // finisher knocks the wind out of anyone still standing
                 foreach (var h in Hunter.All)
-                    if (h != null && !h.IsDown && Vector3.Distance(h.transform.position, transform.position) < 3f) h.Stun(2.5f);
+                    if (h != null && h.HostileToPlayer && !h.IsDown && Vector3.Distance(h.transform.position, transform.position) < 3f) h.Stun(2.5f);
             }
             if (m_SecondaryDown && Spend(35f))
             {
@@ -608,7 +661,7 @@ namespace Bumbua
                 }
                 CombatAudio.Shot(ShotSound.Launcher, p, 0.6f);
                 foreach (var h in Hunter.All)
-                    if (h != null && !h.IsDown && Vector3.Distance(h.transform.position, transform.position) < 18f) h.Blind(7f);
+                    if (h != null && h.HostileToPlayer && !h.IsDown && Vector3.Distance(h.transform.position, transform.position) < 18f) h.Blind(7f);
                 Shooter.MakeNoise(p, 30f, Team.Player);
             }
         }
@@ -683,6 +736,7 @@ namespace Bumbua
 
         void ReleaseLevitate(bool throwIt)
         {
+            if (m_LevCar == null && m_LevTarget == null) return;
             Vector3 v = Cam.forward * 24f + Vector3.up * 3f;
             if (m_LevCar != null && throwIt) m_LevCar.Body.linearVelocity = v;
             if (m_LevTarget != null && throwIt && !m_LevTarget.Dead)
@@ -703,6 +757,12 @@ namespace Bumbua
                 else if (hit.normal.y < -0.5f) dest = hit.point - Vector3.up * 2f;
             }
             else dest = transform.position + Cam.forward * 60f;
+            if (Physics.CheckCapsule(dest + Vector3.up * .35f, dest + Vector3.up * 1.55f, .32f, Layers.MaskSolid, QueryTriggerInteraction.Ignore))
+            {
+                Energy = Mathf.Min(EnergyMax, Energy + 22);
+                Hud.Toast("Portal blocked");
+                return;
+            }
             PortalRing(origin + Vector3.up * 1.1f);
             m_P.Teleport(dest);
             PortalRing(dest + Vector3.up * 1.1f);
@@ -766,7 +826,9 @@ namespace Bumbua
             if (Hero.id == HeroId.Aegis && Energy < 10f) { Hud.Toast("Suit power too low"); return; }
             m_Move = MoveMode.Fly;
             m_Vel = m_P.Velocity;
-            if (m_P.Grounded) m_Vel += Vector3.up * 9f;
+            if (m_P.Grounded) m_Vel = Vector3.ProjectOnPlane(m_Vel, Vector3.up) + Vector3.up * 13f;
+            else m_Vel.y = Mathf.Max(-5f, m_Vel.y);
+            m_LaunchUntil = Time.time + .17f;
             CombatAudio.Shot(ShotSound.Launcher, transform.position, 0.6f);
             if (m_P.Grounded) Explosion.Shockwave(transform.position, 3f, 0f, gameObject, Team.Player, 0.4f);
         }
@@ -774,17 +836,20 @@ namespace Bumbua
         void ExitFlight()
         {
             m_Move = MoveMode.Normal;
-            m_P.SetVelocity(m_Vel);
+            m_P.SetVelocity(Vector3.ClampMagnitude(m_Vel, 25f));
+            m_P.Anim.ClearFlight();
             Upright();
         }
 
         bool MoveOverride(Vector2 input)
         {
             if (Hero == null) return false;
-            float dt = Time.deltaTime;
+            if (HeroWheel.Open) return true;
+            float dt = MovementDelta;
             switch (m_Move)
             {
                 case MoveMode.Fly: return Fly(input, dt);
+                case MoveMode.Leap: return Leap(input, dt);
                 case MoveMode.Swing: return Swing(input, dt);
                 case MoveMode.Climb: return Climb(input, dt);
                 case MoveMode.Zip: return Zip(dt);
@@ -816,50 +881,12 @@ namespace Bumbua
             m_P.Anim.turnRate = 0;
         }
 
-        bool Fly(Vector2 input, float dt)
-        {
-            var cam = Cam;
-            Vector3 right = Vector3.ProjectOnPlane(cam.right, Vector3.up).normalized;
-            Vector3 wish = cam.forward * input.y + right * input.x;
-            if (m_JumpHeld) wish += Vector3.up;
-            if (m_Descend) wish -= Vector3.up;
-            wish = Vector3.ClampMagnitude(wish, 1f);
-            float speed = m_Boost ? Hero.flyBoost : Hero.flySpeed;
-            float accel = m_Boost ? 50f : 30f;
-            if (wish.sqrMagnitude < 0.01f) m_Vel = Vector3.MoveTowards(m_Vel, Vector3.up * Mathf.Sin(Time.time * 2f) * 0.3f, 22f * dt);
-            else m_Vel = Vector3.MoveTowards(m_Vel, wish * speed, accel * dt);
-            var flags = m_P.CC.Move(m_Vel * dt);
-            if ((flags & CollisionFlags.Below) != 0 && m_Vel.y <= 0.5f && new Vector3(m_Vel.x, 0, m_Vel.z).magnitude < 8f && m_Descend)
-            {
-                ExitFlight();
-                return true;
-            }
-            Vector3 flat = Vector3.ProjectOnPlane(m_Vel, Vector3.up);
-            bool aiming = m_AimHeld || Time.time < m_ArmUntil;
-            Vector3 yawDir = !aiming && flat.magnitude > 1.5f ? flat : Vector3.ProjectOnPlane(cam.forward, Vector3.up);
-            float pitch = aiming ? 0f : Mathf.Clamp01((flat.magnitude - 5f) / 18f) * 78f;
-            if (yawDir.sqrMagnitude > 1e-4f)
-            {
-                var target = Quaternion.LookRotation(yawDir.normalized) * Quaternion.Euler(pitch, 0, 0);
-                transform.rotation = Quaternion.Slerp(transform.rotation, target, 1 - Mathf.Exp(-dt * 6f));
-            }
-            Animate(0f, true);
-            HeroCombat.Ram(transform, m_Vel, 1.3f);
-            if (Hero.id == HeroId.Aegis) Thrusters(dt);
-            else if (Hero.id == HeroId.Malice && Random.value < 0.3f)
-                Fx.Emit(FxKind.Smoke, transform.position + Random.insideUnitSphere * 0.4f, Vector3.down * 0.5f, 1.5f, 0.3f, 1.2f, new Color(0.08f, 0.02f, 0.1f, 0.6f), new Color(0.1f, 0.02f, 0.12f, 0f));
-            if (flat.magnitude > 20f && transform.position.y < 6f && Random.value < 0.5f)
-                Fx.Emit(FxKind.Dust, new Vector3(transform.position.x, 0.2f, transform.position.z), -flat * 0.1f + Random.insideUnitSphere * 2f, 1f, 0.5f, 2.5f,
-                    new Color(0.55f, 0.52f, 0.48f, 0.4f), new Color(0.55f, 0.52f, 0.48f, 0f), 0.2f, 1.5f);
-            return true;
-        }
-
         void Thrusters(float dt)
         {
             m_FxTimer -= dt;
             if (m_FxTimer > 0) return;
             m_FxTimer = 0.016f;
-            Vector3 down = -transform.up;
+            Vector3 down = -m_P.Anim.FlightUp;
             foreach (var t in new[] { m_LHand, m_RHand, m_LFoot, m_RFoot })
             {
                 if (t == null) continue;
@@ -1011,6 +1038,7 @@ namespace Bumbua
             {
                 m_Move = MoveMode.Normal;
                 m_P.SetVelocity(m_Vel);
+                m_P.Anim.ClearFlight();
                 Upright();
                 return true;
             }
@@ -1022,8 +1050,9 @@ namespace Bumbua
             m_Vel = h + Vector3.up * vy;
             m_P.CC.Move(m_Vel * dt);
             if (h.sqrMagnitude > 0.1f)
-                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(h.normalized) * Quaternion.Euler(55f, 0, 0), 1 - Mathf.Exp(-dt * 6f));
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(h.normalized), 1 - Mathf.Exp(-dt * 6f));
             Animate(0f, true);
+            m_P.Anim.SetFlight(55f, -input.x * 24f, dt);
             m_ArmUntil = Time.time + 0.05f; // arms out
             m_ArmBoth = true;
             m_ArmDir = Vector3.zero;
@@ -1031,7 +1060,7 @@ namespace Bumbua
         }
 
         // ------------------------------------------------------------------ pose
-        void LateUpdate()
+        void ApplyPowerPose()
         {
             if (Hero == null || Hero.id == HeroId.Civilian || m_P.Dead || m_P.CurrentVehicle != null) return;
             if (m_HeldCar != null)
@@ -1053,7 +1082,7 @@ namespace Bumbua
             if (flyPose)
             {
                 // classic flight: one fist forward
-                Shooter.SolveArm(m_RUpper, m_RLower, m_RHand, m_RUpper.position + transform.forward * 0.75f * s, m_RUpper.position + transform.right * 0.5f - transform.up * 0.3f);
+                Shooter.SolveArm(m_RUpper, m_RLower, m_RHand, m_RUpper.position + m_Vel.normalized * 0.75f * s, m_RUpper.position + transform.right * 0.5f - transform.up * 0.3f);
                 return;
             }
             if (Time.time > m_ArmUntil) return;

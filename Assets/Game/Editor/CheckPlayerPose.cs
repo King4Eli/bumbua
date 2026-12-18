@@ -72,6 +72,24 @@ namespace Bumbua.EditorTools
                 driver.seated = false;
                 for (int i = 0; i < 30; i++) driver.EvaluatePose(Step);
                 passed &= animator.enabled;
+
+                // The other bodies share the controller, but have different proportions and headgear.
+                foreach (var hero in Heroes.All)
+                {
+                    if (hero.id == HeroId.Civilian) continue;
+                    var prefab = HeroPowers.ResolvePrefab(hero);
+                    var seatedHero = CharacterFactory.Spawn(prefab, Vector3.zero, Quaternion.identity, hero.name);
+                    SceneManager.MoveGameObjectToScene(seatedHero.gameObject, scene);
+                    HeroCostume.Apply(seatedHero.gameObject, hero);
+                    seatedHero.transform.SetParent(car.transform, false);
+                    seatedHero.transform.localPosition = seatedHero.RootForSeat(car.DriverSeatLocal);
+                    seatedHero.seated = true;
+                    for (int i = 0; i < 60; i++) seatedHero.EvaluatePose(Step);
+                    var pelvis = new HumanBones(seatedHero.gameObject).Get(HumanBodyBones.Hips);
+                    passed &= Vector3.Distance(car.transform.InverseTransformPoint(pelvis.position), car.DriverSeatLocal) < .001f;
+                    report.Append(hero.name + " (" + prefab.name + ")  ");
+                    passed &= CheckClearance(seatedHero, shell, report);
+                }
                 report.AppendLine(passed ? "Player pose checks passed." : "Player pose checks FAILED.");
                 if (passed) Debug.Log(report.ToString());
                 else Debug.LogError(report.ToString());
@@ -97,10 +115,23 @@ namespace Bumbua.EditorTools
             var mesh = new Mesh();
             try
             {
-                foreach (var renderer in driver.GetComponentsInChildren<SkinnedMeshRenderer>())
+                foreach (var renderer in driver.GetComponentsInChildren<Renderer>())
                 {
-                    renderer.BakeMesh(mesh);
-                    foreach (var vertex in mesh.vertices)
+                    if (!renderer.enabled) continue;
+                    Mesh geometry = mesh;
+                    if (renderer is SkinnedMeshRenderer skin)
+                    {
+                        // BakeMesh includes inherited scale. Bake at unit parent scale, then
+                        // use the restored transform below so rig scale is applied exactly once.
+                        var model = driver.transform.Find("Model");
+                        var scale = model.localScale;
+                        model.localScale = Vector3.one;
+                        try { skin.BakeMesh(mesh); }
+                        finally { model.localScale = scale; }
+                    }
+                    else if (renderer.TryGetComponent(out MeshFilter filter)) geometry = filter.sharedMesh;
+                    else continue;
+                    foreach (var vertex in geometry.vertices)
                     {
                         count++;
                         Vector3 p = renderer.transform.TransformPoint(vertex);

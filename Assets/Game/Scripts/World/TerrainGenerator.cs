@@ -12,14 +12,20 @@ namespace Bumbua
             var data = new TerrainData { heightmapResolution = res };
             data.size = new Vector3(size, height, size);
 
-            const float baseOffset = 0.06f;          // terrain sits just below road level under the city
-            float flatRadius = cityExtent * 0.5f + 25f;
+            const float baseOffset = 20f;   // reserve vertical range below sea level
+            float flatRadius = CityLayout.Bypass + 80;
             var h = new float[res, res];
             for (int y = 0; y < res; y++)
             for (int x = 0; x < res; x++)
             {
                 if (x == 0 && y % 16 == 0) yield return 0.6f * y / res;
                 float wx = (x / (float)(res - 1) - 0.5f) * size, wz = (y / (float)(res - 1) - 0.5f) * size;
+                if (wz < -cityExtent * .5f)
+                {
+                    float offshore = -wz - cityExtent * .5f;
+                    h[y, x] = (baseOffset - 16 * Mathf.Clamp01(offshore / 180)) / height;
+                    continue;
+                }
                 // square-ish distance so the flat area matches the square city
                 float d = Mathf.Max(Mathf.Abs(wx), Mathf.Abs(wz)) * 0.7f + new Vector2(wx, wz).magnitude * 0.3f;
                 float ramp = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(flatRadius, flatRadius + 500f, d));
@@ -36,6 +42,11 @@ namespace Bumbua
                 h[y, x] = (meters + baseOffset) / height;
             }
             data.SetHeights(0, 0, h);
+            // Cut only the strip covered by the East Tunnel mesh (including its ramps).
+            // A false hole sample removes both the terrain surface and collider for that cell.
+            int cell = (int)size / (res - 1);
+            data.SetHoles((int)(size * .5f + CityLayout.Bypass - 8) / cell,
+                (int)(size * .5f - 712) / cell, new bool[1424 / cell, 16 / cell]);
 
             if (layers != null && layers.Length > 0)
             {

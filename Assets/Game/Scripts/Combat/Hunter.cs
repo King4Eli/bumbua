@@ -3,17 +3,39 @@ using UnityEngine;
 
 namespace Bumbua
 {
-    /// <summary>
-    /// Armed attacker that hunts the player: runs along the street grid, cuts straight across when it
-    /// can see the target, then takes up a firing position, strafes and shoots in bursts. Turns into a
-    /// ragdoll (and may drop a pickup) when killed; cars knock it down.
-    /// </summary>
+    public enum Duty { Pursuer, Robber, Invader, Villain, Police, Military, Hero, Medic, Firefighter, Bystander }
+
+    /// <summary>Street routing and combat shared by responders, patrols and criminals.</summary>
     public class Hunter : MonoBehaviour
     {
         public static readonly List<Hunter> All = new List<Hunter>();
 
         CityLayout m_Layout;
-        PlayerController m_Target;
+        PlayerController m_Player;
+        Health m_Target;
+        bool m_Provoked;
+        float m_PowerAt;
+        public Duty Role { get; private set; }
+        public HeroDef Identity { get; private set; }
+        public Vector3 Post { get; set; }
+        public Health Victim { get; set; }
+        public bool Partner { get; set; }
+        public bool Dispatched { get; set; }
+        public bool CivilService => Role == Duty.Medic || Role == Duty.Firefighter || Role == Duty.Bystander;
+        public bool Outlaw => Role == Duty.Pursuer || Role == Duty.Robber || Role == Duty.Invader || Role == Duty.Villain;
+        public bool HostileToPlayer
+        {
+            get
+            {
+                if (Partner || CivilService) return false;
+                if (Role == Duty.Pursuer || Role == Duty.Invader) return true;
+                if (Outlaw) return !Reputation.Villain || m_Provoked;
+                int wanted = HunterManager.Instance != null ? HunterManager.Instance.Heat : 0;
+                return wanted >= (Role == Duty.Hero ? 4 : 1);
+            }
+        }
+        public bool Friendly => !HostileToPlayer;
+        public bool SeesPlayer => m_Los && m_Player != null && m_Target == m_Player.Health;
         Health m_Health;
         Shooter m_Shooter;
         ProceduralHumanAnimator m_Anim;
@@ -31,7 +53,8 @@ namespace Bumbua
         public event System.Action<Hunter> Killed;
         public string DebugState => $"{(m_Engage ? "engage" : "chase")} los={m_Los} wp=({m_Waypoint.x:0},{m_Waypoint.z:0}) pos=({transform.position.x:0},{transform.position.z:0}) detour={Time.time < m_DetourUntil} {Weapon?.name}";
 
-        public static Hunter Spawn(GameObject prefab, Vector3 pos, CityLayout layout, PlayerController target, int heat)
+        public static Hunter Spawn(GameObject prefab, Vector3 pos, CityLayout layout, PlayerController target, int heat,
+                                   Duty role = Duty.Pursuer, HeroDef identity = null)
         {
             Vector3 look = target != null ? target.transform.position - pos : Vector3.forward;
             look.y = 0;
@@ -50,28 +73,39 @@ namespace Bumbua
 
             var h = go.AddComponent<Hunter>();
             h.m_Layout = layout;
-            h.m_Target = target;
+            h.m_Player = target;
+            h.Role = role;
+            h.Identity = identity;
+            h.Post = pos;
+            go.name = identity != null ? identity.name : role.ToString();
+            if (identity != null) HeroCostume.Apply(go, identity);
+            else if (role != Duty.Pursuer && role != Duty.Bystander) h.Uniform();
             h.m_Anim = anim;
             h.m_Health = go.AddComponent<Health>();
-            h.m_Health.team = Team.Hunter;
-            h.m_Health.SetMax(70f + heat * 12f);
+            h.m_Health.team = role == Duty.Bystander ? Team.Civilian : h.Outlaw ? Team.Hunter : Team.Guardian;
+            h.m_Health.SetMax(identity != null ? Mathf.Clamp(identity.health, 230f, 600f) :
+                role == Duty.Villain ? 420f : role == Duty.Invader ? 150f : 70f + heat * 12f);
             h.m_Health.armorMax = heat >= 3 ? 50f : 0f;
             h.m_Health.Armor = h.m_Health.armorMax;
-            h.m_Shooter = go.AddComponent<Shooter>();
-            h.m_Shooter.team = Team.Hunter;
-            h.m_Shooter.damageScale = 0.14f + heat * 0.025f;
-            h.m_Shooter.spreadScale = 2.2f - heat * 0.2f;
-            int w = Weapons.RandomForHeat(heat);
-            h.m_Shooter.Give(w, 99999);
-            h.m_Shooter.Equip(w);
+            if (!h.CivilService && !h.Powered)
+            {
+                h.m_Shooter = go.AddComponent<Shooter>();
+                h.m_Shooter.team = h.m_Health.team;
+                h.m_Shooter.damageScale = 0.14f + heat * 0.025f;
+                h.m_Shooter.spreadScale = 2.2f - heat * 0.2f;
+                int w = role == Duty.Police ? 0 : role == Duty.Military ? 4 : Weapons.RandomForHeat(heat);
+                h.m_Shooter.Give(w, 99999);
+                h.m_Shooter.Equip(w);
+            }
             h.m_Health.Died += h.Die;
             h.m_Health.Damaged += info =>
             {
+                if (info.source != null && info.sourceTeam == Team.Player) h.m_Provoked = true;
                 h.m_SeenTime = Mathf.Min(h.m_SeenTime < 0 ? Time.time : h.m_SeenTime, Time.time - 0.3f); // getting shot = alert
                 if (!h.m_Health.Dead && Random.value < 0.4f) CombatAudio.Hurt(go.transform.position + Vector3.up * 1.6f, Random.Range(0.8f, 1.15f));
             };
             h.m_Lane = Random.Range(-3f, 3f);
-            h.m_Speed = Random.Range(4.2f, 5.0f);
+            h.m_Speed = identity?.id == HeroId.Volt ? 14f : h.Powered ? 7f : Random.Range(4.2f, 5.0f);
             h.m_LastPos = pos;
             h.m_StrafeFlip = Time.time + Random.Range(1.5f, 3.5f);
             return h;
@@ -80,53 +114,146 @@ namespace Bumbua
         void OnEnable() => All.Add(this);
         void OnDisable() => All.Remove(this);
 
-        WeaponDef Weapon => m_Shooter.Current;
+        WeaponDef Weapon => m_Shooter != null ? m_Shooter.Current : null;
+        bool Powered => Identity != null || Role == Duty.Invader || Role == Duty.Villain;
+
+        void Uniform()
+        {
+            var tint = Role switch
+            {
+                Duty.Police => new Color(.04f, .14f, .44f),
+                Duty.Military => new Color(.15f, .22f, .09f),
+                Duty.Firefighter => new Color(1f, .32f, .04f),
+                Duty.Medic => new Color(.12f, .86f, .76f),
+                Duty.Robber => new Color(.55f, .04f, .05f),
+                _ => new Color(.54f, .06f, .78f)
+            };
+            var props = new MaterialPropertyBlock();
+            props.SetColor("_BaseColor", tint);
+            foreach (var r in GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                    if (mats[i] != null && (mats[i].name.ToLowerInvariant().Contains("clothes") || Powered))
+                        r.SetPropertyBlock(props, i);
+            }
+        }
+
+        Health ChooseTarget(Vector3 pos)
+        {
+            if (CivilService) return null;
+            bool concealed = m_Player.Powers != null && m_Player.Powers.StealthActive;
+            if (Role == Duty.Pursuer) return concealed ? null : m_Player.Health;
+
+            // Police and powered responders prioritize a wanted player. Robbers defend their own turf.
+            if (HostileToPlayer && !concealed && !m_Player.Dead &&
+                (!Outlaw || m_Provoked || (m_Player.transform.position - pos).sqrMagnitude < 44f * 44f))
+                return m_Player.Health;
+
+            Health nearest = null;
+            float best = 50f * 50f;
+            foreach (var other in All)
+            {
+                if (other == this || other.IsDown || other.Outlaw == Outlaw || other.CivilService) continue;
+                if (Partner && !other.HostileToPlayer) continue;
+                float d = (other.transform.position - pos).sqrMagnitude;
+                if (d < best)
+                {
+                    best = d;
+                    nearest = other.Health;
+                }
+            }
+            return nearest != null ? nearest : Victim != null && !Victim.Dead ? Victim : null;
+        }
+
+        void Power(Vector3 origin, Vector3 point, float distance)
+        {
+            if (Time.time < m_PowerAt || Time.time < m_BlindUntil || distance > 32f || m_Target == null) return;
+            m_PowerAt = Time.time + (Role == Duty.Invader ? 2.5f : 1.8f);
+            var color = Identity?.glow ?? new Color(.75f, .05f, 1f);
+            var dir = (point - origin).normalized;
+            float damage = Role == Duty.Invader ? 14 : 30;
+            switch (Identity?.id)
+            {
+                case HeroId.Goliath:
+                    if (distance > 5f) { m_PowerAt = Time.time + .15f; return; }
+                    Fx.Impact(point, Vector3.up, false);
+                    damage = 72f;
+                    break;
+                case HeroId.Strand:
+                case HeroId.Nightjar:
+                    m_Target.GetComponent<Hunter>()?.Stun(1.15f);
+                    BeamFx.Draw(origin, point, .04f, color, false, .45f);
+                    break;
+                case HeroId.Volt:
+                    BeamFx.Lightning(origin, point, color);
+                    break;
+                default:
+                    if (Role == Duty.Villain) m_Health.Heal(12);
+                    BeamFx.Draw(origin, point, .08f, color * 5f, true, .2f);
+                    break;
+            }
+            Fx.Emit(FxKind.Flash, point, Vector3.zero, .22f, .3f, 1.5f, color * 4f, color);
+            m_Target.Damage(new DamageInfo
+            {
+                amount = damage, point = point, source = gameObject, sourceTeam = m_Health.team,
+                direction = dir, force = dir * damage * .3f + Vector3.up * 3f
+            });
+        }
 
         void Update()
         {
             if (IsDown || Time.timeScale == 0) return;
-            if (Time.time < m_StunUntil)
+            if (Time.time < m_StunUntil || (m_Player != null && m_Player.Powers != null && m_Player.Powers.InVeil))
             {
                 // webbed / stunned: frozen in place, no shooting
-                m_Shooter.Trigger = false;
-                m_Shooter.Aiming = false;
+                if (m_Shooter != null) m_Shooter.Trigger = m_Shooter.Aiming = false;
                 m_Velocity = Vector3.zero;
                 m_Anim.speed = 0;
                 return;
             }
             float dt = Time.deltaTime;
-            if (m_Target == null) return;
-
-            bool targetDown = m_Target.Dead;
-            var car = m_Target.CurrentVehicle;
-            Vector3 targetPos = car != null ? car.transform.position + Vector3.up * 1.0f : m_Target.transform.position + Vector3.up * 1.3f;
+            if (m_Player == null) return;
             Vector3 pos = transform.position;
             Vector3 eye = pos + Vector3.up * 1.6f;
+            m_Think -= dt;
+            bool think = m_Think <= 0;
+            if (think)
+            {
+                var next = ChooseTarget(pos);
+                if (next != m_Target)
+                {
+                    m_Target = next;
+                    m_SeenTime = -1;
+                }
+            }
+            bool hasTarget = m_Target != null && !m_Target.Dead;
+            var car = hasTarget && m_Target == m_Player.Health ? m_Player.CurrentVehicle : null;
+            Vector3 targetPos = !hasTarget ? Post + Vector3.up :
+                car != null ? car.transform.position + Vector3.up : m_Target.transform.position + Vector3.up * 1.3f;
             Vector3 flatTo = targetPos - pos; flatTo.y = 0;
             float dist = flatTo.magnitude;
-
-            m_Think -= dt;
-            if (m_Think <= 0)
+            float range = Weapon != null ? Weapon.hunterRange : Identity?.id == HeroId.Goliath ? 3.2f : 20f;
+            if (think)
             {
                 m_Think = Random.Range(0.18f, 0.3f);
-                m_Los = !targetDown && Time.time > m_BlindUntil && LineOfSight(eye, targetPos, car);
+                bool clear = LineOfSight(eye, targetPos, car);
+                m_Los = hasTarget && Time.time > m_BlindUntil && clear;
                 if (m_Los && m_SeenTime < 0) m_SeenTime = Time.time;
                 if (!m_Los && m_SeenTime >= 0 && Time.time - m_SeenTime > 4f) m_SeenTime = -1f;
-                float range = Weapon != null ? Weapon.hunterRange : 20f;
                 m_Engage = m_Los && dist < range * 1.25f;
-                m_Waypoint = Time.time < m_DetourUntil ? m_DetourPoint : (m_Los && dist < 70f) ? targetPos : Route(pos, targetPos);
+                m_Waypoint = Time.time < m_DetourUntil ? m_DetourPoint : (clear && dist < 70f) ? targetPos : Route(pos, targetPos);
             }
 
             // ---- movement ----
             Vector3 move = Vector3.zero;
             float speed = 0f;
-            if (targetDown)
+            if (!hasTarget && dist < 1.8f)
             {
                 speed = 0;
             }
-            else if (m_Engage)
+            else if (hasTarget && m_Engage)
             {
-                float range = Weapon.hunterRange;
                 if (Time.time > m_StrafeFlip) { m_Strafe = -m_Strafe; m_StrafeFlip = Time.time + Random.Range(1.2f, 3.5f); }
                 Vector3 toT = flatTo / Mathf.Max(dist, 0.01f);
                 Vector3 side = Vector3.Cross(Vector3.up, toT) * m_Strafe;
@@ -170,7 +297,7 @@ namespace Bumbua
             }
 
             // ---- facing ----
-            bool aiming = m_Los && !targetDown && m_SeenTime >= 0;
+            bool aiming = m_Los && hasTarget && m_SeenTime >= 0;
             Vector3 face = aiming ? flatTo : m_Velocity;
             face.y = 0;
             if (face.sqrMagnitude > 0.01f)
@@ -179,10 +306,15 @@ namespace Bumbua
             m_Anim.grounded = true;
 
             // ---- shooting ----
+            if (m_Shooter == null)
+            {
+                if (aiming && Time.time - m_SeenTime > .5f) Power(eye, targetPos, Vector3.Distance(eye, targetPos));
+                return;
+            }
             m_Shooter.Aiming = aiming && dist < (Weapon != null ? Weapon.range : 50f);
             float seen = m_SeenTime >= 0 ? Time.time - m_SeenTime : 0f;
             float error = Mathf.Lerp(2.8f, 0.6f, Mathf.Clamp01(seen / 4f)) * Mathf.Clamp(dist / 25f, 0.5f, 2f);
-            if (m_Target.Speed > 3f || car != null) error *= 1.4f;
+            if ((m_Target == m_Player.Health && m_Player.Speed > 3f) || car != null) error *= 1.4f;
             m_Shooter.AimPoint = targetPos + Random.insideUnitSphere * error * 0.5f + Vector3.up * Mathf.Sin(Time.time * 3.1f) * error * 0.3f;
             bool canShoot = m_Shooter.Aiming && seen > 0.7f && Vector3.Angle(transform.forward, flatTo) < 25f;
             m_Shooter.Trigger = canShoot && Trigger(dt) && Time.time > m_BlindUntil;
@@ -211,7 +343,7 @@ namespace Bumbua
         {
             if (!Physics.Linecast(from, to, out var hit, Layers.MaskSolid, QueryTriggerInteraction.Ignore)) return true;
             if (car != null && hit.collider.GetComponentInParent<VehicleController>() == car) return true;
-            return hit.collider.transform.IsChildOf(m_Target.transform);
+            return m_Target != null && hit.collider.transform.IsChildOf(m_Target.transform);
         }
 
         /// <summary>Next point on the road grid towards the target (Manhattan walk between intersections).</summary>
@@ -317,9 +449,12 @@ namespace Bumbua
 
         void Die(DamageInfo info)
         {
-            m_Shooter.Trigger = false;
-            m_Shooter.DropWeapon(info.force);
-            Destroy(m_Shooter);
+            if (m_Shooter != null)
+            {
+                m_Shooter.Trigger = false;
+                m_Shooter.DropWeapon(info.force);
+                Destroy(m_Shooter);
+            }
             foreach (var c in GetComponents<Collider>()) Destroy(c);
             var rb = GetComponent<Rigidbody>();
             if (rb != null) Destroy(rb);
@@ -327,7 +462,7 @@ namespace Bumbua
             Ragdoll.Activate(gameObject, info.force);
             var hips = new HumanBones(gameObject).Get(HumanBodyBones.Hips);
             if (!info.explosive || Random.value < 0.5f) Fx.BloodPool(hips != null ? hips : transform);
-            if (Random.value < 0.55f) Pickup.Spawn(transform.position + Vector3.up * 0.4f);
+            if (Outlaw && Random.value < 0.55f) Pickup.Spawn(transform.position + Vector3.up * 0.4f);
             Killed?.Invoke(this);
             Destroy(gameObject, 30f);
             enabled = false;

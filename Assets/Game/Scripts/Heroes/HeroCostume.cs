@@ -36,13 +36,18 @@ namespace Bumbua
                 }
                 if (changed) r.sharedMaterials = mats;
             }
-            AddHeadgear(character, model, def);
+            var bones = new HumanBones(model.gameObject);
+            var frame = model.Find("Frame") ?? character.transform;
+            AddHeadgear(bones, model, frame, def);
+            if (def.id == HeroId.Zenith || def.id == HeroId.Aegis || def.id == HeroId.Volt)
+                AddHarness(bones, model, frame, def);
         }
 
         static Material Costume(Material src, HeroDef def, bool clothes, bool footwear)
         {
-            string key = def.id + "/" + src.name;
-            if (s_Cache.TryGetValue(key, out var cached)) return cached;
+            // A custom alias may reuse any power set with a different body or palette.
+            string key = $"{src.GetEntityId()}/{def.suit}/{def.trim}/{def.skinTint}/{def.solidSuit}/{def.metallic}";
+            if (s_Cache.TryGetValue(key, out var cached) && cached != null) return cached;
             var m = new Material(src) { name = src.name + "_" + def.name };
             if (!clothes)
             {
@@ -50,7 +55,7 @@ namespace Bumbua
             }
             else
             {
-                Color c = footwear ? def.trim : def.suit;
+                Color c = footwear ? Color.Lerp(def.suit, def.trim, .3f) : def.suit;
                 if (def.solidSuit || def.metallic)
                 {
                     // a clean, solid-coloured suit: keep the fabric normal map, drop the printed pattern
@@ -72,8 +77,8 @@ namespace Bumbua
 
         static Material Lit(string name, Color c, float smooth, float metal, Color emissive)
         {
-            string key = name + c + emissive;
-            if (s_Cache.TryGetValue(key, out var m)) return m;
+            string key = $"{name}/{c}/{emissive}/{smooth}/{metal}";
+            if (s_Cache.TryGetValue(key, out var m) && m != null) return m;
             m = WeaponModels.Lit(name, c, smooth, metal);
             if (emissive.maxColorComponent > 0)
             {
@@ -85,7 +90,65 @@ namespace Bumbua
             return m;
         }
 
-        static void AddHeadgear(GameObject character, Transform model, HeroDef def)
+        static void Attach(Transform anchor, PrimitiveType type, Material material, Vector3 position, Quaternion rotation, Vector3 size)
+        {
+            var part = GameObject.CreatePrimitive(type);
+            var collider = part.GetComponent<Collider>();
+            collider.enabled = false;
+            if (Application.isPlaying) Object.Destroy(collider);
+            else Object.DestroyImmediate(collider);
+            part.name = material.name;
+            part.layer = anchor.gameObject.layer;
+            part.GetComponent<MeshRenderer>().sharedMaterial = material;
+            part.transform.SetPositionAndRotation(position, rotation);
+            part.transform.localScale = size;
+            part.transform.SetParent(anchor, true);
+        }
+
+        // Fit to the rig in its bind frame. The mocap model can face backwards until its first evaluation.
+        static void AddHarness(HumanBones bones, Transform model, Transform frame, HeroDef def)
+        {
+            var left = bones.Get(HumanBodyBones.LeftUpperArm);
+            var right = bones.Get(HumanBodyBones.RightUpperArm);
+            var torso = bones.Get(HumanBodyBones.UpperChest) ?? bones.Get(HumanBodyBones.Chest);
+            if (left == null || right == null || torso == null) return;
+            float scale = model.localScale.x;
+            bool heavy = def.id == HeroId.Aegis;
+            bool runner = def.id == HeroId.Volt;
+            var shell = Lit("Alloy", def.suit * .72f + Color.gray * .13f, .56f, .66f, Color.black);
+            var trim = Lit("Edge", Color.Lerp(def.suit, def.trim, .56f), .64f, .77f, Color.black);
+            var glow = Lit("Flux", def.glow * .55f, .6f, .15f, def.glow * 2.4f);
+            Vector3 centre = (left.position + right.position) * .5f;
+            void Panel(Material mat, Vector3 offset, Vector3 size, float angle = 0)
+            {
+                Attach(torso, PrimitiveType.Sphere, mat, centre + frame.rotation * offset * scale,
+                    frame.rotation * Quaternion.Euler(0,0,angle), size * scale);
+            }
+            Panel(shell, new Vector3(0,-.075f,-.093f), new Vector3(.39f,.30f,.13f));
+            for (int sign = -1; sign <= 1; sign += 2)
+            {
+                bool l = sign < 0;
+                if (!runner)
+                    Attach(l ? left : right, PrimitiveType.Sphere, trim,
+                        (l ? left : right).position + frame.up * (.018f * scale), frame.rotation,
+                        new Vector3(.19f,.16f,.22f) * (scale * (heavy ? 1.25f : 1)));
+                Panel(trim, new Vector3(.092f*sign,-.056f,-.135f), new Vector3(.22f,.075f,.05f), sign*28);
+                Panel(glow, new Vector3(.089f*sign,-.056f,-.153f), new Vector3(.197f,.024f,.022f), sign*28);
+                if (heavy) Panel(shell, new Vector3(.105f*sign,-.139f,-.145f), new Vector3(.093f,.24f,.12f), sign*8);
+                var elbow = bones.Get(l ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm);
+                var wrist = bones.Get(l ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
+                if (elbow == null || wrist == null) continue;
+                Quaternion axis = Quaternion.FromToRotation(Vector3.up, wrist.position - elbow.position);
+                Attach(elbow, PrimitiveType.Sphere, shell, Vector3.Lerp(elbow.position,wrist.position,.59f),
+                    axis, new Vector3(.115f,.25f,.115f) * scale);
+                Attach(elbow, PrimitiveType.Cylinder, glow, Vector3.Lerp(elbow.position,wrist.position,.78f),
+                    axis, new Vector3(.111f,.01f,.111f) * scale);
+            }
+            Panel(trim, new Vector3(0,-.097f,-.149f), new Vector3(.091f,.125f,.046f));
+            Panel(glow, new Vector3(0,-.097f,-.17f), new Vector3(.05f,runner ? .145f : .07f,.019f));
+        }
+
+        static void AddHeadgear(HumanBones bones, Transform model, Transform root, HeroDef def)
         {
             if (def.headgear == Headgear.None) return;
             if (def.headgear != Headgear.Visor)
@@ -98,28 +161,17 @@ namespace Bumbua
                     if (hair) r.enabled = false;
                 }
             }
-            var bones = new HumanBones(model.gameObject);
             var head = bones.Get(HumanBodyBones.Head);
             if (head == null) return;
-            Transform root = character.transform;
             float s = model.localScale.x;
             Vector3 up = root.up, fwd = root.forward, right = root.right;
             // MPFB head bone sits roughly at eye level; the skull centre is just above and behind it
             Vector3 centre = head.position + up * 0.01f * s - fwd * 0.005f * s;
-            var shell = Lit("HeroShell_" + def.name, def.metallic ? def.suit * 1.2f : def.suit, def.metallic ? 0.75f : 0.4f, def.metallic ? 0.9f : 0f, Color.black);
-            var glow = Lit("HeroGlow_" + def.name, def.glow * 0.3f, 0.9f, 0f, def.glow * 2.5f);
+            var shell = Lit("HeroShell", def.metallic ? def.suit * 1.2f : def.suit, def.metallic ? 0.75f : 0.4f, def.metallic ? 0.9f : 0f, Color.black);
+            var glow = Lit("HeroGlow", def.glow * 0.3f, 0.9f, 0f, def.glow * 2.5f);
 
-            void Part(PrimitiveType type, Material mat, Vector3 pos, Vector3 size)
-            {
-                var go = GameObject.CreatePrimitive(type);
-                Object.Destroy(go.GetComponent<Collider>());
-                go.name = "Headgear";
-                go.layer = character.layer;
-                go.GetComponent<MeshRenderer>().sharedMaterial = mat;
-                go.transform.SetPositionAndRotation(pos, root.rotation);
-                go.transform.localScale = size * s;
-                go.transform.SetParent(head, true);
-            }
+            void Part(PrimitiveType type, Material mat, Vector3 pos, Vector3 size) =>
+                Attach(head, type, mat, pos, root.rotation, size * s);
 
             Vector3 eyes = head.position + fwd * 0.1f * s - up * 0.005f * s;
             switch (def.headgear)

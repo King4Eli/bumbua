@@ -47,6 +47,18 @@ namespace Bumbua
             var copy = Instantiate(this);
             if (facadeMaterials != null)
                 for (int i = 0; i < facadeMaterials.Length; i++) copy.facadeMaterials[i] = new Material(facadeMaterials[i]);
+            if (roadMaterial != null) copy.roadMaterial = new Material(roadMaterial);
+            if (intersectionMaterial != null) copy.intersectionMaterial = new Material(intersectionMaterial);
+            if (leavesMaterial != null)
+            {
+                // Preserve the canopy normals on the back of every alpha-clipped leaf card.
+                copy.leavesMaterial = new Material(leavesMaterial);
+                copy.leavesMaterial.SetFloat("_DoubleSidedNormalMode", 2);
+                copy.leavesMaterial.SetFloat("_Smoothness", .12f);
+                copy.leavesMaterial.SetFloat("_TransmissionMask", .18f);
+                copy.leavesMaterial.SetColor("_BaseColor", new Color(1.1f, 1.65f, 1.05f));
+                HDMaterial.ValidateMaterial(copy.leavesMaterial);
+            }
             if (lampHeadMaterial != null) copy.lampHeadMaterial = new Material(lampHeadMaterial);
             if (storefrontMaterial != null) copy.storefrontMaterial = new Material(storefrontMaterial);
             return copy;

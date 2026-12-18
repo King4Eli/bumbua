@@ -54,6 +54,20 @@ namespace Bumbua
                     frame.localRotation = Quaternion.Euler(0, -bindYaw, 0); // frame +Z = bind-pose forward
                     if (!mocap) model.transform.localRotation = Quaternion.Euler(0, bindYaw, 0);
                 }
+                // Some hero exports exceed 2.4 m before transformation. Fit the torso to
+                // the sedan and the standard controller once, so entering never resizes a driver.
+                if (assets != null && assets.heroPrefabs != null && System.Array.IndexOf(assets.heroPrefabs, modelPrefab) >= 0)
+                {
+                    var head = bones.Get(HumanBodyBones.Head);
+                    var hips = bones.Get(HumanBodyBones.Hips);
+                    if (head != null && hips != null)
+                    {
+                        float torso = Vector3.Dot(head.position - hips.position, root.transform.up);
+                        const float maxSeatedTorso = .664f;
+                        if (torso > maxSeatedTorso)
+                            model.transform.localScale = Vector3.one * (maxSeatedTorso / torso);
+                    }
+                }
                 // feet on the ground: lowest foot at y = 0
                 var lf = bones.Get(HumanBodyBones.LeftFoot);
                 if (lf != null)

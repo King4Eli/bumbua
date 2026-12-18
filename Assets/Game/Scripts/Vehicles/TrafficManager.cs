@@ -90,9 +90,10 @@ namespace Bumbua
             if (m_Assets.carPrefab == null) return;
             // pick a random lane whose start is in the spawn ring around the player
             Vector3 centre = m_Player != null ? m_Player.position : Vector3.zero;
+            centre.y = 0;
             for (int attempt = 0; attempt < 30; attempt++)
             {
-                int a = Random.Range(0, m_Layout.Nodes * m_Layout.Nodes);
+                int a = NodeId(m_Layout.NearbyIndex(centre.x, spawnMax, true), m_Layout.NearbyIndex(centre.z, spawnMax, true));
                 var nb = Neighbours(a);
                 int b = nb[Random.Range(0, nb.Count)];
                 Vector3 s = LaneStart(a, b), e = LaneEnd(a, b);
@@ -117,9 +118,10 @@ namespace Bumbua
         {
             if (m_Assets.carPrefab == null) return;
             Vector3 centre = m_Player != null ? m_Player.position : Vector3.zero;
+            centre.y = 0;
             for (int attempt = 0; attempt < 30; attempt++)
             {
-                int a = Random.Range(0, m_Layout.Nodes * m_Layout.Nodes);
+                int a = NodeId(m_Layout.NearbyIndex(centre.x, spawnMax, true), m_Layout.NearbyIndex(centre.z, spawnMax, true));
                 var nb = Neighbours(a);
                 int b = nb[Random.Range(0, nb.Count)];
                 Vector3 pa = NodePos(a), pb = NodePos(b), d = (pb - pa).normalized;
@@ -144,7 +146,9 @@ namespace Bumbua
             m_Timer -= Time.deltaTime;
             if (m_Timer > 0 || m_Player == null) return;
             m_Timer = 1f;
+            if (PlayerController.Instance?.Powers?.InVeil == true) return;
             Vector3 centre = m_Player.position;
+            centre.y = 0;
 
             // recycle far away cars (drivers) and abandoned wrecks
             for (int i = m_Cars.Count - 1; i >= 0; i--)
@@ -160,9 +164,13 @@ namespace Bumbua
                     m_Cars.RemoveAt(i);
                 }
             }
-            foreach (var v in VehicleController.All)
-                if (!v.PlayerControlled && v.Body != null && !v.Body.isKinematic && Vector3.Distance(v.transform.position, centre) > despawn)
+            // Destroy triggers OnDisable, which unregisters the vehicle immediately.
+            for (int i = VehicleController.All.Count - 1; i >= 0; i--)
+            {
+                var v = VehicleController.All[i];
+                if (v != null && !v.PlayerControlled && v.Body != null && !v.Body.isKinematic && Vector3.Distance(v.transform.position, centre) > despawn)
                     Destroy(v.gameObject);
+            }
 
             for (int i = m_Parked.Count - 1; i >= 0; i--)
             {

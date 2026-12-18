@@ -122,6 +122,7 @@ namespace Bumbua
             foreach (var h in Health.All)
             {
                 if (h == null || h.Dead || h.transform.IsChildOf(self) || h.team == team) continue;
+                if (team == Team.Player && (!h.TryGetComponent<Hunter>(out var agent) || !agent.HostileToPlayer)) continue;
                 Vector3 to = h.transform.position + Vector3.up * 1.1f - from;
                 float d = to.magnitude;
                 if (d > range || d < 0.5f) continue;
@@ -215,16 +216,21 @@ namespace Bumbua
     public static class Reputation
     {
         public static float Value { get; private set; }
-        public static string Label => Value >= 30 ? "HERO" : Value <= -30 ? "VILLAIN" : "ANTIHERO";
-        public static Color LabelColor => Value >= 30 ? new Color(0.4f, 0.8f, 1f) : Value <= -30 ? new Color(1f, 0.25f, 0.25f) : new Color(1f, 0.76f, 0.28f);
-        public static bool Villain => Value <= -30;
+        public static string Label => HeroLife.Disguised ? "COVER" : Villain ? "VILLAIN" : HeroLife.IsAntihero ? "ANTIHERO" : "HERO";
+        public static Color LabelColor => HeroLife.Disguised ? Color.white : Villain ? new Color(1f, 0.25f, 0.25f) :
+            HeroLife.IsAntihero ? new Color(1f, 0.76f, 0.28f) : new Color(0.4f, 0.8f, 1f);
+        public static bool Villain => !HeroLife.Disguised && (HeroLife.IsVillain || Value <= -30);
 
         public static void Change(float amount) => Value = Mathf.Clamp(Value + amount, -100f, 100f);
 
         /// <summary>Called for every death the player caused.</summary>
         public static void OnKill(Team victim)
         {
-            if (victim == Team.Hunter) Change(+2.5f);
+            if (victim == Team.Hunter)
+            {
+                Change(HeroLife.IsVillain ? -2.5f : 2.5f);
+                HeroLife.HunterDefeated();
+            }
             else if (victim == Team.Civilian) Change(-7f);
         }
 

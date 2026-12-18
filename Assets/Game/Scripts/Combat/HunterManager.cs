@@ -2,109 +2,117 @@ using UnityEngine;
 
 namespace Bumbua
 {
-    /// <summary>
-    /// Keeps a never-ending stream of hunters closing in on the player. Heat (1-5) rises over time and
-    /// with kills, increasing the number of hunters, their toughness, accuracy and firepower.
-    /// </summary>
+    /// <summary>Wanted response. Only reported player actions raise heat. Avoiding detection accelerates cooldown.</summary>
     public class HunterManager : MonoBehaviour
     {
         public static HunterManager Instance { get; private set; }
-        public int Heat { get; private set; } = 1;
+        public int Heat => Mathf.CeilToInt(m_Alert / 20f);
         public int Alive { get; private set; }
         public int TotalKills { get; private set; }
-        /// <summary>0..1 towards the next heat level.</summary>
-        public float HeatProgress => Heat >= MaxHeat ? 1f : Mathf.Clamp01(Mathf.Max(m_HeatTimer / SecondsPerHeat, (TotalKills - m_KillsAtHeat) / (float)KillsPerHeat));
-        public float NextWaveIn => Mathf.Max(0, m_StartAt - Time.time);
-
-        const int MaxHeat = 5, KillsPerHeat = 6;
-        const float SecondsPerHeat = 80f;
-        public float spawnMin = 55f, spawnMax = 115f, despawn = 240f;
-
-        CityLayout m_Layout;
-        GameAssets m_Assets;
+        public float HeatProgress => m_Alert * .01f;
+        public float NextWaveIn => 0f; // legacy combat review HUD
+        float m_Alert, m_NextDispatch, m_CoolAt, m_NextScan;
+        bool m_Observed;
         PlayerController m_Player;
-        float m_SpawnTimer, m_HeatTimer, m_StartAt;
-        int m_KillsAtHeat;
-
-        public int TargetCount => 2 + Heat * 2;
 
         public void Init(CityLayout layout, GameAssets assets, PlayerController player)
         {
             Instance = this;
-            m_Layout = layout;
-            m_Assets = assets;
             m_Player = player;
-            m_StartAt = Time.time + 10f; // a short breather to grab the controls
+        }
+
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        public void ReportAttack(Health victim)
+        {
+            if (CityDirector.Instance == null || CityDirector.Instance.Sandbox) return;
+            switch (victim.team)
+            {
+                case Team.Hunter:
+                    if (victim.Dead) TotalKills++;
+                    break;
+                case Team.Guardian:
+                    ReportCrime(victim.Dead ? 29f : 15f, victim.Dead ? -9f : -3f);
+                    break;
+                case Team.Civilian:
+                    // Health.Damage also applies the civilian death penalty.
+                    ReportCrime(victim.Dead ? 23f : 10f, victim.Dead ? 0 : -2f);
+                    break;
+            }
+        }
+
+        public void ReportCrime(float points, float morality)
+        {
+            if (CityDirector.Instance == null || CityDirector.Instance.Sandbox) return;
+            if (m_Player == null || m_Player.Dead) return;
+            Reputation.Change(morality);
+            int before = Heat;
+            m_Alert = Mathf.Min(100, m_Alert + points);
+            m_CoolAt = Time.time + 16f;
+            if (Heat > before)
+            {
+                string response = Heat >= 4 ? "Hero intervention" : Heat == 3 ? "Military response" : "Police pursuit";
+                Hud.Toast($"WANTED  {Heat}/5    {response}");
+                m_NextDispatch = Time.time + .8f;
+            }
         }
 
         void Update()
         {
-            if (m_Player == null || Time.timeScale == 0) return;
+            if (m_Player == null || Time.timeScale == 0f || (m_Player.Powers != null && m_Player.Powers.InVeil)) return;
+            if (Time.time > m_CoolAt && Heat > 0)
+            {
+                float rate = HeroLife.Disguised ? 4f : m_Observed ? .65f : 2.5f;
+                m_Alert = Mathf.Max(0, m_Alert - Time.deltaTime * rate);
+                if (Heat == 0) Hud.Toast("Pursuit ended");
+            }
+            if (Time.time < m_NextScan) return;
+            m_NextScan = Time.time + .4f;
             Alive = 0;
+            m_Observed = false;
+            int police = 0, military = 0;
             for (int i = Hunter.All.Count - 1; i >= 0; i--)
             {
                 var h = Hunter.All[i];
                 if (h == null || h.IsDown) continue;
-                if (Vector3.Distance(h.transform.position, m_Player.transform.position) > despawn) { Destroy(h.gameObject); continue; }
-                Alive++;
-            }
-            if (Time.time < m_StartAt || m_Player.Dead) return;
-
-            m_HeatTimer += Time.deltaTime * (Reputation.Villain ? 1.6f : 1f); // villains draw heat faster
-            if (Heat < MaxHeat && (m_HeatTimer > SecondsPerHeat || TotalKills - m_KillsAtHeat >= KillsPerHeat))
-            {
-                Heat++;
-                m_HeatTimer = 0;
-                m_KillsAtHeat = TotalKills;
-                Hud.Toast($"HEAT LEVEL {Heat}   /   more hunters incoming");
+                if (h.HostileToPlayer) Alive++;
+                float d = (h.transform.position - m_Player.transform.position).sqrMagnitude;
+                if (!h.Outlaw && h.SeesPlayer && d < 100f * 100f && !h.Stunned) m_Observed = true;
+                if (!h.Dispatched) continue;
+                if (d > 225f * 225f || Heat == 0 || (h.Role == Duty.Military && Heat < 3))
+                    Destroy(h.gameObject);
+                else if (h.Role == Duty.Police) police++;
+                else military++;
             }
 
-            m_SpawnTimer -= Time.deltaTime;
-            if (m_SpawnTimer > 0 || Alive >= TargetCount) return;
-            m_SpawnTimer = Mathf.Lerp(2.6f, 1.0f, (Heat - 1) / 4f);
-            TrySpawn();
+            var city = CityDirector.Instance;
+            if (city == null || Heat == 0 || m_Player.Dead || Time.time < m_NextDispatch) return;
+            bool army = Heat >= 3 && military < Heat - 2;
+            if (!army && police >= Mathf.Min(Heat, 2)) return;
+            m_NextDispatch = Time.time + 3f;
+            var agent = city.Dispatch(army ? Duty.Military : Duty.Police, m_Player.transform.position, Heat);
+            if (agent != null) agent.Dispatched = true;
         }
 
-        void TrySpawn()
+        public void Clear()
         {
-            var prefabs = m_Assets.pedestrianPrefabs;
-            if (prefabs == null || prefabs.Length == 0) return;
-            Vector3 c = m_Player.transform.position;
-            var cam = Camera.main;
-            for (int attempt = 0; attempt < 20; attempt++)
-            {
-                int i = Random.Range(0, m_Layout.Nodes), j = Random.Range(0, m_Layout.Nodes);
-                Vector3 node = m_Layout.Node(i, j);
-                // anywhere along the four streets leaving this intersection
-                Vector3 along = Random.value < 0.5f ? Vector3.right : Vector3.forward;
-                Vector3 p = node + along * Random.Range(-m_Layout.Pitch * 0.5f, m_Layout.Pitch * 0.5f) + Vector3.Cross(Vector3.up, along) * Random.Range(-4f, 4f);
-                if (!m_Layout.InsideCity(p)) continue;
-                float d = Vector3.Distance(p, c);
-                if (d < spawnMin || d > spawnMax) continue;
-                // don't pop into view right in front of the camera
-                if (cam != null && d < 90f)
-                {
-                    Vector3 vp = cam.WorldToViewportPoint(p + Vector3.up);
-                    bool onScreen = vp.z > 0 && vp.x > -0.1f && vp.x < 1.1f && vp.y > -0.1f && vp.y < 1.1f;
-                    if (onScreen && !Physics.Linecast(cam.transform.position, p + Vector3.up, Layers.MaskWorld, QueryTriggerInteraction.Ignore)) continue;
-                }
-                if (Physics.CheckSphere(p + Vector3.up, 1.2f, Layers.MaskSolid, QueryTriggerInteraction.Ignore)) continue;
-                p.y = m_Layout.GroundHeight(p);
-                var h = Hunter.Spawn(prefabs[Random.Range(0, prefabs.Length)], p, m_Layout, m_Player, Heat);
-                h.Killed += _ => TotalKills++;
-                return;
-            }
+            m_Alert = 0;
+            m_Observed = false;
+            m_NextScan = 0;
         }
 
-        /// <summary>Clears hunters near the respawn point and cools the heat a little.</summary>
         public void OnPlayerRespawn(Vector3 pos)
         {
-            foreach (var h in Hunter.All.ToArray())
-                if (h != null && !h.IsDown && Vector3.Distance(h.transform.position, pos) < 90f) Destroy(h.gameObject);
-            Heat = Mathf.Max(1, Heat - 1);
-            m_HeatTimer = 0;
-            m_KillsAtHeat = TotalKills;
-            m_StartAt = Time.time + 6f;
+            Clear();
+            for (int i = Hunter.All.Count - 1; i >= 0; i--)
+            {
+                var h = Hunter.All[i];
+                if (h != null && h.Outlaw && h.Identity == null && (h.transform.position - pos).sqrMagnitude < 1600)
+                    Destroy(h.gameObject);
+            }
         }
     }
 }

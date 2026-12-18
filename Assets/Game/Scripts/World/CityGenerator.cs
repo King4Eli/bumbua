@@ -8,7 +8,7 @@ namespace Bumbua
     /// Builds the procedural city: road grid with markings and crosswalks, raised sidewalks with curbs,
     /// skyscraper downtown fading to low-rise outskirts, parks, street lamps and trees.
     /// </summary>
-    public class CityGenerator
+    public partial class CityGenerator
     {
         public readonly CityLayout layout;
         public readonly List<Vector3> lampHeads = new List<Vector3>();
@@ -66,13 +66,22 @@ namespace Bumbua
             BuildRoads();
             yield return 0.04f;
             BuildTrafficSignals();
+            BuildBypasses();
+            yield return 0.05f;
+            BuildBeach();
+            BuildHouseMeshes();
             double last = Time.realtimeSinceStartupAsDouble;
+            int built = 0;
+            // Generate the nine-block-wide core before spending time on the outskirts.
+            for (int pass = 0; pass < 2; pass++)
             for (int bx = 0; bx < layout.blocks; bx++)
             for (int bz = 0; bz < layout.blocks; bz++)
             {
+                if (layout.InCore(bx, bz) != (pass == 0)) continue;
                 BuildBlock(bx, bz);
+                built++;
                 if (Time.realtimeSinceStartupAsDouble - last < 0.006) continue;
-                yield return 0.05f + 0.95f * (bx * layout.blocks + bz + 1) / (layout.blocks * layout.blocks);
+                yield return 0.06f + 0.94f * built / (layout.blocks * layout.blocks);
                 last = Time.realtimeSinceStartupAsDouble;
             }
         }
@@ -163,9 +172,18 @@ namespace Bumbua
             bc.size = new Vector3(r.width, layout.curbHeight + 0.2f, r.height);
 
             Vector2 centre = r.center;
-            float d01 = Mathf.Clamp01(centre.magnitude / (layout.Extent * 0.5f));
-            bool park = d01 > 0.25f && R() < 0.12f;
+            bool suburb = !layout.InCore(bx, bz);
+            bool property = bz == layout.Middle && (bx == layout.Middle - 5 || Mathf.Abs(bx - layout.Middle) == 1);
+            float coreSize = CityLayout.DowntownBlocks * layout.Pitch + layout.roadWidth;
+            float d01 = Mathf.Clamp01(centre.magnitude / (coreSize * 0.5f));
+            bool park = !property && d01 > 0.25f && R() < 0.12f;
             layout.isPark[bx, bz] = park;
+
+            if (suburb)
+            {
+                BuildSuburb(bx, bz, r, blockRoot, park, property);
+                return;
+            }
 
             BuildLamps(r, blockRoot);
             BuildFurniture(r, blockRoot);
@@ -174,6 +192,12 @@ namespace Bumbua
             float inset = layout.sidewalkWidth + 0.5f;
             Rect lot = new Rect(r.xMin + inset, r.yMin + inset, r.width - inset * 2, r.height - inset * 2);
             if (park) { BuildPark(lot, blockRoot); return; }
+            if (property)
+            {
+                BuildProperty(layout.Entrance(bx, bz), bx < layout.Middle ? "Garage" : "Market", blockRoot);
+                BuildBuilding(new Rect(lot.xMin, lot.yMin + 41, lot.width, lot.height - 41), R(56, 92), .6f, blockRoot);
+                return;
+            }
 
             // height profile: tall core, mid-rise ring, low-rise edge
             float tallness = Mathf.Pow(1f - d01, 2.2f);
@@ -289,6 +313,7 @@ namespace Bumbua
             go.AddComponent<MeshFilter>().sharedMesh = mb.Build("Building");
             go.AddComponent<MeshRenderer>().sharedMaterials = new[] { facade, m_Assets.roofMaterial, m_Assets.rooftopMaterial,
                 m_Assets.storefrontMaterial != null ? m_Assets.storefrontMaterial : facade, m_Assets.trimMaterial != null ? m_Assets.trimMaterial : m_Assets.rooftopMaterial };
+            WorldDamage.Register(go, 175f + height * 7f);
         }
 
         void BuildPark(Rect lot, Transform parent)
@@ -356,6 +381,7 @@ namespace Bumbua
             go.transform.localScale = Vector3.one * scale;
             var cap = go.AddComponent<CapsuleCollider>();
             cap.radius = 0.2f; cap.height = 4f; cap.center = new Vector3(0, 2f, 0);
+            WorldDamage.Register(go, 60f);
         }
 
         static void Cylinder(MeshBuilder mb, int sub, Vector3 a, Vector3 b, float ra, float rb, int seg, float vScale)
@@ -439,6 +465,7 @@ namespace Bumbua
                 {
                     int bx = sx > 0 ? i : i - 1, bz = sz > 0 ? j : j - 1;
                     if (bx < 0 || bz < 0 || bx >= layout.blocks || bz >= layout.blocks) continue;
+                    if (!layout.InCore(bx, bz) && (i % 3 != 0 || j % 3 != 0)) continue;
                     if ((sx + sz) != 0 && (i + j) % 2 == 1) continue; // two signals per intersection, alternating
                     var go = MakeObject("Signal", m_SignalMesh, mats, root);
                     // local +X (mast arm) points over the road, local +Z faces oncoming traffic
@@ -449,6 +476,7 @@ namespace Bumbua
                     go.transform.SetPositionAndRotation(n + new Vector3(sx * off, layout.curbHeight, sz * off), rot);
                     var cap = go.AddComponent<CapsuleCollider>();
                     cap.radius = 0.15f; cap.height = 5.6f; cap.center = new Vector3(0, 2.8f, 0);
+                    WorldDamage.Register(go, 40f);
                 }
             }
         }
@@ -473,17 +501,27 @@ namespace Bumbua
                 {
                     var bench = MakeObject("Bench", m_BenchMesh, new[] { m_Assets.benchWoodMaterial, m_Assets.propMetalMaterial }, parent);
                     bench.transform.SetPositionAndRotation(Pos(17f + 28f * m_Rng.Next(2), 1.6f), Quaternion.LookRotation(s.outward));
+                    var seat = bench.AddComponent<BoxCollider>();
+                    seat.center = new Vector3(0,.44f,0);
+                    seat.size = new Vector3(1.8f,.88f,.5f);
+                    WorldDamage.Register(bench, 25f);
                 }
                 if (R() < 0.8f)
                 {
                     var bin = MakeObject("Bin", m_BinMesh, new[] { m_Assets.propMetalMaterial }, parent);
                     bin.transform.position = Pos(31f + 28f * m_Rng.Next(2), 0.8f);
                     var c = bin.AddComponent<CapsuleCollider>(); c.radius = 0.3f; c.height = 1f; c.center = new Vector3(0, 0.5f, 0);
+                    WorldDamage.Register(bin, 25f);
                 }
                 if (R() < 0.5f)
                 {
                     var hy = MakeObject("Hydrant", m_HydrantMesh, new[] { m_Assets.hydrantMaterial }, parent);
                     hy.transform.SetPositionAndRotation(Pos(5.5f, 0.6f), Quaternion.LookRotation(s.outward));
+                    var cap = hy.AddComponent<CapsuleCollider>();
+                    cap.center = new Vector3(0,.38f,0);
+                    cap.height = .76f;
+                    cap.radius = .18f;
+                    WorldDamage.Register(hy, 50f);
                 }
             }
         }
@@ -512,16 +550,15 @@ namespace Bumbua
                 Cylinder(mb, 0, new Vector3(0, 3.2f, 0), new Vector3(0, 3.2f, 0) + dir * 1.8f, 0.09f, 0.04f, 6, 2f);
             }
             // leaf cards in an ellipsoid canopy (double sided material)
-            for (int i = 0; i < 120; i++)
+            for (int i = 0; i < 180; i++)
             {
                 // points biased towards the shell of an ellipsoid canopy, plus a few lower clumps
-                Vector3 dir = Random.onUnitSphere;
-                if (rng.NextDouble() < 0.5) dir = new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f).normalized;
+                Vector3 dir = new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f).normalized;
                 float rad = Mathf.Pow((float)rng.NextDouble(), 0.4f);
                 Vector3 c = new Vector3(dir.x * 2.3f, 4.9f + dir.y * 1.6f, dir.z * 2.3f) * 1f;
                 c = new Vector3(c.x * rad, 4.9f + (c.y - 4.9f) * rad, c.z * rad);
                 Quaternion q = Quaternion.Euler((float)rng.NextDouble() * 360f, (float)rng.NextDouble() * 360f, 0);
-                float s = 0.75f + (float)rng.NextDouble() * 0.55f;
+                float s = 0.38f + (float)rng.NextDouble() * 0.36f;
                 Vector3 r = q * Vector3.right * s, u = q * Vector3.up * s;
                 Vector3 n = (c - new Vector3(0, 4.4f, 0)).normalized; // spherical normals = soft canopy shading
                 int k = mb.VertexCount;

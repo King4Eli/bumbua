@@ -21,6 +21,12 @@ namespace Bumbua
         float m_Think, m_Speed, m_SeenTime = -1f, m_BurstUntil, m_PauseUntil, m_StrafeFlip, m_Strafe = 1f, m_StuckTimer, m_DetourUntil, m_Lane;
         bool m_Los, m_Engage;
         public bool IsDown => m_Health == null || m_Health.Dead;
+        float m_StunUntil, m_BlindUntil;
+        public bool Stunned => Time.time < m_StunUntil;
+        /// <summary>Freezes the hunter (webbed, knocked out).</summary>
+        public void Stun(float seconds) => m_StunUntil = Mathf.Max(m_StunUntil, Time.time + seconds);
+        /// <summary>Loses sight of the player (smoke, flash).</summary>
+        public void Blind(float seconds) { m_BlindUntil = Mathf.Max(m_BlindUntil, Time.time + seconds); m_SeenTime = -1f; }
         public Health Health => m_Health;
         public event System.Action<Hunter> Killed;
         public string DebugState => $"{(m_Engage ? "engage" : "chase")} los={m_Los} wp=({m_Waypoint.x:0},{m_Waypoint.z:0}) pos=({transform.position.x:0},{transform.position.z:0}) detour={Time.time < m_DetourUntil} {Weapon?.name}";
@@ -79,6 +85,15 @@ namespace Bumbua
         void Update()
         {
             if (IsDown || Time.timeScale == 0) return;
+            if (Time.time < m_StunUntil)
+            {
+                // webbed / stunned: frozen in place, no shooting
+                m_Shooter.Trigger = false;
+                m_Shooter.Aiming = false;
+                m_Velocity = Vector3.zero;
+                m_Anim.speed = 0;
+                return;
+            }
             float dt = Time.deltaTime;
             if (m_Target == null) return;
 
@@ -94,7 +109,7 @@ namespace Bumbua
             if (m_Think <= 0)
             {
                 m_Think = Random.Range(0.18f, 0.3f);
-                m_Los = !targetDown && LineOfSight(eye, targetPos, car);
+                m_Los = !targetDown && Time.time > m_BlindUntil && LineOfSight(eye, targetPos, car);
                 if (m_Los && m_SeenTime < 0) m_SeenTime = Time.time;
                 if (!m_Los && m_SeenTime >= 0 && Time.time - m_SeenTime > 4f) m_SeenTime = -1f;
                 float range = Weapon != null ? Weapon.hunterRange : 20f;
@@ -170,7 +185,7 @@ namespace Bumbua
             if (m_Target.Speed > 3f || car != null) error *= 1.4f;
             m_Shooter.AimPoint = targetPos + Random.insideUnitSphere * error * 0.5f + Vector3.up * Mathf.Sin(Time.time * 3.1f) * error * 0.3f;
             bool canShoot = m_Shooter.Aiming && seen > 0.7f && Vector3.Angle(transform.forward, flatTo) < 25f;
-            m_Shooter.Trigger = canShoot && Trigger(dt);
+            m_Shooter.Trigger = canShoot && Trigger(dt) && Time.time > m_BlindUntil;
         }
 
         bool Trigger(float dt)

@@ -22,6 +22,65 @@ namespace Bumbua
         public bool CanFight => !Dead && CurrentVehicle == null && !transitioning;
         public Health Health => m_Health;
         public PlayerCombat Combat => m_Combat;
+        public HeroPowers Powers => m_Powers;
+        HeroPowers m_Powers;
+
+        // ---- hooks for superpowers ----
+        /// <summary>Called each frame with the move input; return true when it moved the character itself.</summary>
+        public System.Func<Vector2, bool> MoveOverride;
+        public float speedScale = 1f, jumpScale = 1f, airControl = 2.5f;
+        public bool suppressJump;
+        public Vector2 MoveInput { get; private set; }
+        public CharacterController CC => m_CC;
+        public ProceduralHumanAnimator Anim => m_Anim;
+        public bool Grounded => m_CC != null && m_CC.enabled && m_CC.isGrounded;
+        public Transform CameraTransform => m_Cam != null ? m_Cam.transform : Camera.main.transform;
+        public ThirdPersonCamera Cam => m_Cam;
+        public float VerticalVelocity => m_VelY;
+        public Vector3 Velocity => m_Planar + Vector3.up * m_VelY;
+
+        /// <summary>Hands velocity back to normal movement (after flight, a swing, a super jump...).</summary>
+        public void SetVelocity(Vector3 v)
+        {
+            m_Planar = new Vector3(v.x, 0, v.z);
+            m_VelY = v.y;
+            m_Grace = m_Buffer = 0;
+        }
+
+        /// <summary>Replaces the character model (hero switching) and rebinds animation, weapons and the corpse prefab.</summary>
+        public void SwapModel(GameObject prefab, float scale)
+        {
+            var old = transform.Find("Model");
+            if (old != null) DestroyImmediate(old.gameObject); // immediately, so bone lookups only see the new rig
+            var rot = transform.rotation;
+            transform.rotation = Quaternion.Euler(0, rot.eulerAngles.y, 0);
+            float bindYaw = CharacterFactory.BuildModel(gameObject, prefab);
+            var model = transform.Find("Model");
+            m_ModelBase = model.localPosition;
+            SetModelScale(scale);
+            foreach (var t in model.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = Layers.Player;
+            m_Anim.Rebind(bindYaw);
+            if (m_Combat != null) m_Combat.Shooter.RebindBones();
+            m_Prefab = prefab;
+        }
+
+        Vector3 m_ModelBase;
+        public float ModelScale { get; private set; } = 1f;
+
+        /// <summary>Scales the character (Goliath transformation) and its collision capsule.</summary>
+        public void SetModelScale(float scale)
+        {
+            var model = transform.Find("Model");
+            if (model == null) return;
+            ModelScale = scale;
+            model.localScale = Vector3.one * scale;
+            model.localPosition = m_ModelBase * scale;
+            if (m_CC == null) return;
+            m_CC.height = 1.8f * scale;
+            m_CC.radius = 0.3f * Mathf.Min(scale, 1.4f);
+            m_CC.center = new Vector3(0, 0.92f * scale, 0);
+            m_CC.stepOffset = Mathf.Min(0.35f * scale, m_CC.height * 0.4f);
+        }
 
         GameObject m_Prefab;
         Health m_Health;
@@ -71,6 +130,9 @@ namespace Bumbua
             };
             pc.m_Combat = go.AddComponent<PlayerCombat>();
             pc.m_Combat.Init(cam);
+            pc.m_Powers = go.AddComponent<HeroPowers>();
+            pc.m_Powers.Init(pc);
+            go.AddComponent<HeroWheel>().Init(pc.m_Powers);
             Instance = pc;
             return pc;
         }
@@ -161,14 +223,22 @@ namespace Bumbua
             Vector3 fwd = Vector3.ProjectOnPlane(camT.forward, Vector3.up).normalized;
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
             Vector3 wish = fwd * input.y + right * input.x;
+            MoveInput = input;
+
+            // superpowers (flight, swinging, gliding...) can take over movement entirely
+            if (MoveOverride != null && MoveOverride(input))
+            {
+                if (transform.position.y < -50f) Teleport(new Vector3(0, 2, 0));
+                return;
+            }
 
             bool facing = m_Combat != null && m_Combat.WantsFacing;
             bool aimingDown = m_Combat != null && m_Combat.Shooter.Aiming;
             bool sprint = !aimingDown && (kb?.leftShiftKey.isPressed == true || (pad != null && pad.leftStickButton.isPressed));
             bool walk = kb?.leftCtrlKey.isPressed == true || pad?.leftShoulder.isPressed == true;
-            float target = walk ? walkSpeed : sprint ? sprintSpeed : aimingDown ? 2.2f : jogSpeed;
+            float target = (walk ? walkSpeed : sprint ? sprintSpeed : aimingDown ? 2.2f : jogSpeed) * speedScale;
             Vector3 desired = wish * target;
-            float accel = m_CC.isGrounded ? 12f : 2.5f;
+            float accel = m_CC.isGrounded ? 12f : airControl;
             m_Planar = Vector3.MoveTowards(m_Planar, desired, accel * target * Time.deltaTime * 0.5f + accel * Time.deltaTime);
 
             if (facing)
@@ -192,9 +262,9 @@ namespace Bumbua
                 m_Grace = 0.1f;
                 m_VelY = -2f;
             }
-            if (m_Grace > 0 && m_Buffer > 0)
+            if (m_Grace > 0 && m_Buffer > 0 && !suppressJump)
             {
-                m_VelY = jumpSpeed;
+                m_VelY = jumpSpeed * jumpScale;
                 m_Grace = m_Buffer = 0;
             }
             m_VelY = Mathf.Max(-50, m_VelY + gravity * Time.deltaTime);
@@ -282,6 +352,7 @@ namespace Bumbua
         {
             dst.localPosition = src.localPosition;
             dst.localRotation = src.localRotation;
+            dst.localScale = src.localScale;
             int n = Mathf.Min(src.childCount, dst.childCount);
             for (int i = 0; i < n; i++)
                 if (src.GetChild(i).name == dst.GetChild(i).name) CopyPose(src.GetChild(i), dst.GetChild(i));

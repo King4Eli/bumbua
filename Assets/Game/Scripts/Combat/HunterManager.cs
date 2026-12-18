@@ -50,7 +50,7 @@ namespace Bumbua
             }
             if (Time.time < m_StartAt || m_Player.Dead) return;
 
-            m_HeatTimer += Time.deltaTime;
+            m_HeatTimer += Time.deltaTime * (Reputation.Villain ? 1.6f : 1f); // villains draw heat faster
             if (Heat < MaxHeat && (m_HeatTimer > SecondsPerHeat || TotalKills - m_KillsAtHeat >= KillsPerHeat))
             {
                 Heat++;

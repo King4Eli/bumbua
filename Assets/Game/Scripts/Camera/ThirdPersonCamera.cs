@@ -12,6 +12,8 @@ namespace Bumbua
     {
         public Transform target;
         public static float LookScale { get; set; } = 1;
+        /// <summary>Freezes mouse / stick look (character wheel open).</summary>
+        public static bool InputBlocked { get; set; }
         public float mouseSensitivity = 0.12f;
         public float footDistance = 3.4f, carDistance = 7.0f;
         public Vector3 footPivot = new Vector3(0.45f, 1.6f, 0f);
@@ -80,6 +82,7 @@ namespace Bumbua
             }
             if (mouse != null) m_Zoom = Mathf.Clamp(m_Zoom - mouse.scroll.ReadValue().y * 0.0015f, 0.45f, 2.2f);
 
+            if (InputBlocked) look = Vector2.zero;
             look *= LookScale * Mathf.Lerp(1f, Mathf.Clamp(m_AimFov / 58f, 0.25f, 1f), m_Aim);
             m_Yaw += look.x;
             m_Pitch = Mathf.Clamp(m_Pitch - look.y, -35f, 70f);

@@ -29,6 +29,8 @@ namespace Bumbua
         public float flash = 1f;           // muzzle flash scale
         public Color accent = new Color(0.1f, 0.1f, 0.1f);
         public int hunterHeat = 99;        // lowest heat level at which hunters carry it
+        public bool energy;                // projectile is a glowing energy bolt (superpowers)
+        public Color energyColor = new Color(0.3f, 0.8f, 1f);
         public float hunterRange = 30f;    // preferred engagement distance for hunters
 
         public float Interval => 60f / rpm;

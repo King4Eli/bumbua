@@ -28,6 +28,10 @@ namespace Bumbua
         public bool bleeds = true;
         [Tooltip("Health per second regenerated after a few seconds without damage, up to regenCap of max.")]
         public float regen = 0f, regenCap = 0.5f;
+        [Tooltip("Multiplier on incoming damage (superhero toughness, shields).")]
+        public float damageScale = 1f;
+        /// <summary>Optional per-hit filter (e.g. weakness to explosions). Returns the damage to apply.</summary>
+        public System.Func<DamageInfo, float, float> modifyDamage;
 
         public float Current { get; private set; }
         public float Armor { get; set; }
@@ -55,6 +59,15 @@ namespace Bumbua
             Armor = Mathf.Min(armorMax, Armor + armor);
         }
 
+        /// <summary>Changes max health / armour, keeping the current health fraction (hero switching).</summary>
+        public void Configure(float newMax, float newArmorMax, float ratio, float armor)
+        {
+            max = newMax;
+            armorMax = newArmorMax;
+            Current = Mathf.Clamp(newMax * ratio, 1f, newMax);
+            Armor = Mathf.Min(armor, armorMax);
+        }
+
         public void SetMax(float value)
         {
             max = value;
@@ -64,7 +77,9 @@ namespace Bumbua
         public void Damage(DamageInfo info)
         {
             if (Dead || info.amount <= 0f) return;
-            float dmg = info.amount;
+            float dmg = info.amount >= 9999f ? info.amount : info.amount * damageScale;
+            if (modifyDamage != null && info.amount < 9999f) dmg = modifyDamage(info, dmg);
+            if (dmg <= 0f) return;
             if (Armor > 0f)
             {
                 float absorbed = Mathf.Min(Armor, dmg * 0.7f);
@@ -74,7 +89,11 @@ namespace Bumbua
             Current = Mathf.Max(0f, Current - dmg);
             LastHitTime = Time.time;
             Damaged?.Invoke(info);
-            if (Current <= 0f) Died?.Invoke(info);
+            if (Current <= 0f)
+            {
+                if (info.sourceTeam == Team.Player && team != Team.Player && info.source != null) Reputation.OnKill(team);
+                Died?.Invoke(info);
+            }
         }
 
         void Update()

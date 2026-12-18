@@ -1,0 +1,50 @@
+{
+  "name": "Hero_Nightjar",
+  "materials": [
+    {
+      "name": "skin__young_caucasian_male",
+      "kind": "skin",
+      "albedo": "Textures/young_caucasian_male/young_lightskinned_male_diffuse.png",
+      "normal": "Textures/young_caucasian_male/Aksel_Skin_NRM.png"
+    },
+    {
+      "name": "clothes__culturalibre_male_boots",
+      "kind": "clothes",
+      "albedo": "Textures/culturalibre_male_boots/boot.png"
+    },
+    {
+      "name": "eyebrows__eyebrow007",
+      "kind": "eyebrows",
+      "albedo": "Textures/eyebrow007/eyebrow007.png",
+      "bumpTexture": "Textures/eyebrow007/eyebrow007.png"
+    },
+    {
+      "name": "eyelashes__eyelashes02",
+      "kind": "eyelashes",
+      "albedo": "Textures/eyelashes02/eyelashes02.png"
+    },
+    {
+      "name": "eyes__eyes_grey",
+      "kind": "eyes",
+      "albedo": "Textures/eyes_grey/grey_eye.png"
+    },
+    {
+      "name": "clothes__male_casualsuit04",
+      "kind": "clothes",
+      "albedo": "Textures/male_casualsuit04/male_casualsuit04_diffuse.png",
+      "normal": "Textures/male_casualsuit04/male_casualsuit04_normal.png",
+      "ao": "Textures/male_casualsuit04/male_casualsuit04_ao.png"
+    },
+    {
+      "name": "hair__short01",
+      "kind": "hair",
+      "albedo": "Textures/short01/short01_diffuse.png"
+    },
+    {
+      "name": "teeth__teeth_base",
+      "kind": "teeth",
+      "albedo": "Textures/teeth_base/teeth.png"
+    }
+  ],
+  "gender": 1.0
+}

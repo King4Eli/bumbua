@@ -1,0 +1,51 @@
+{
+  "name": "Hero_Volt",
+  "materials": [
+    {
+      "name": "skin__mindfront_skin_male_african_middleage",
+      "kind": "skin",
+      "albedo": "Textures/mindfront_skin_male_african_middleage/skin_male_african_middleage.png",
+      "normal": "Textures/mindfront_skin_male_african_middleage/skin_male_african_middleage_NRM.png",
+      "specular": "Textures/mindfront_skin_male_african_middleage/skin_male_african_middleage_SPEC.png"
+    },
+    {
+      "name": "clothes__culturalibre_hero_boots_2",
+      "kind": "clothes",
+      "albedo": "Textures/culturalibre_hero_boots_2/blue.png"
+    },
+    {
+      "name": "eyebrows__eyebrow006",
+      "kind": "eyebrows",
+      "albedo": "Textures/eyebrow006/eyebrow006.png",
+      "bumpTexture": "Textures/eyebrow006/eyebrow006.png"
+    },
+    {
+      "name": "eyelashes__eyelashes02",
+      "kind": "eyelashes",
+      "albedo": "Textures/eyelashes02/eyelashes02.png"
+    },
+    {
+      "name": "eyes__eyes_brown",
+      "kind": "eyes",
+      "albedo": "Textures/eyes_brown/brown_eye.png"
+    },
+    {
+      "name": "clothes__male_casualsuit03",
+      "kind": "clothes",
+      "albedo": "Textures/male_casualsuit03/male_casualsuit03_diffuse.png",
+      "normal": "Textures/male_casualsuit03/male_casualsuit03_normal.png",
+      "ao": "Textures/male_casualsuit03/male_casualsuit03_ao.png"
+    },
+    {
+      "name": "hair__short04",
+      "kind": "hair",
+      "albedo": "Textures/short04/short04_diffuse.png"
+    },
+    {
+      "name": "teeth__teeth_base",
+      "kind": "teeth",
+      "albedo": "Textures/teeth_base/teeth.png"
+    }
+  ],
+  "gender": 1.0
+}

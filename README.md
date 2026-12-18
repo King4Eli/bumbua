@@ -25,6 +25,27 @@ Follow the gold marker on the north-up map to run a four-stop circuit on foot or
 | World | hold T to fast-forward time, Y cycles time speed |
 | Graphics | F2 DLSS, F3 ray-traced reflections and GI, F4 clouds |
 
+## Heroes and villains
+Hold **Tab** (or D-pad up) to open the character wheel. Time slows while it's open. Point at a character and release to switch. All characters are original and built in Blender with MPFB (`Tools/blender/heroes.json`), then given procedural costumes and headgear in game.
+
+| Character | Movement | Attacks | Limit |
+|---|---|---|---|
+| **Marcus Hale** (civilian) | Run, drive | All 15 guns | Only human |
+| **Zenith** | E fly (Space up, Ctrl down, Shift boost) | LMB titan punch, hold RMB solar eyes, Q thunderclap | Explosions get through |
+| **Strand** | Space in the air to web swing (hold), walk into walls to crawl, E web zip | LMB strike combo, Q web snare (stuns) | Fragile |
+| **Volt** | E hyper speed | LMB chain lightning, Q overclock (slow time) | Burns energy fast |
+| **Goliath** | E transform, hold Space for titan leap, hard landings make shockwaves | LMB smash, Q grab and throw cars | Rage drains, then he turns back |
+| **Aegis** | E thruster flight | LMB pulse blast, Q homing micro-missiles | Suit power |
+| **Nightjar** | E grapple line, hold Space in the air to glide | LMB martial arts combo, Q smoke bomb (blinds hunters) | Only human |
+| **Arcanist** | E portal step to the crosshair | LMB arcane bolt, Q ward shield, hold RMB levitate a car or a hunter | Mana |
+| **Malice** (villain) | E levitate | LMB void bolt, hold RMB drain life (heals), Q ruin nova | Lives on drained life |
+
+Gamepad: RT primary, LT hold power, RB secondary, B special, A jump, LB descend, L3 boost.
+
+**Reputation:** killing hunters raises it and killing civilians lowers it. Hero, antihero or villain is shown next to the heat meter. As a villain, pedestrians flee on sight and heat rises faster.
+
+After regenerating characters in Blender, run **Tools > Bumbua > Import Characters and FX**. It's much faster than the full setup.
+
 ## Combat
 Armed hunters start closing in 10 seconds after you spawn and never stop. Heat (1-5) rises every 80 seconds or every 6 kills. Each level adds hunters (up to 12 at once) and makes them tougher, more accurate and better armed: pistols and SMGs first, then rifles, shotguns, grenades, sniper rifles, miniguns and rockets. They run the street grid, cut across when they can see you, then strafe and fire in bursts. Kill them for ammo, health and armour drops. The red pins on the map are hunters.
 

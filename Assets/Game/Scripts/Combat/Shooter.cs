@@ -56,6 +56,13 @@ namespace Bumbua
             m_Mag = new int[n];
             m_Reserve = new int[n];
             m_Owned = new bool[n];
+            RebindBones();
+            AimPoint = transform.position + transform.forward * 20f + Vector3.up * 1.4f;
+        }
+
+        /// <summary>Re-reads the arm and spine bones (after the character model was swapped).</summary>
+        public void RebindBones()
+        {
             m_Bones = new HumanBones(gameObject);
             m_Anim = GetComponent<ProceduralHumanAnimator>();
             m_Spine = m_Bones.Get(HumanBodyBones.Spine);
@@ -419,7 +426,7 @@ namespace Bumbua
         }
 
         /// <summary>Analytic two-bone IK: places the elbow in the plane of the pole and points both bones.</summary>
-        static void SolveArm(Transform upper, Transform lower, Transform hand, Vector3 target, Vector3 pole)
+        public static void SolveArm(Transform upper, Transform lower, Transform hand, Vector3 target, Vector3 pole)
         {
             Vector3 a = upper.position;
             float lab = Vector3.Distance(a, lower.position);

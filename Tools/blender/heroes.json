@@ -1,0 +1,44 @@
+{
+  "defaults": { "eyes": "high-poly", "eyelashes": "eyelashes02", "teeth": "teeth_base", "eye_color": "brown" },
+  "characters": [
+    { "name": "Hero_Zenith", "skin": "young_caucasian_male", "hair": "short02", "eyebrows": "eyebrow002", "eye_color": "blue",
+      "phenotype": { "gender": 1.0, "age": 0.5, "muscle": 1.0, "weight": 0.62, "height": 0.85, "proportions": 1.0 },
+      "race": { "caucasian": 0.7, "african": 0.1, "asian": 0.2 },
+      "clothes": ["male_casualsuit06", "culturalibre_hero_boots_1"] },
+
+    { "name": "Hero_Strand", "skin": "young_asian_female", "hair": "ponytail01", "eyebrows": "eyebrow010",
+      "phenotype": { "gender": 0.0, "age": 0.4, "muscle": 0.8, "weight": 0.38, "height": 0.55, "proportions": 0.9 },
+      "race": { "asian": 0.8, "caucasian": 0.2, "african": 0.0 },
+      "clothes": ["female_sportsuit01", "culturalibre_heroine_boots_1"] },
+
+    { "name": "Hero_Volt", "skin": "mindfront_skin_male_african_middleage", "hair": "short04", "eyebrows": "eyebrow006",
+      "phenotype": { "gender": 1.0, "age": 0.42, "muscle": 0.75, "weight": 0.35, "height": 0.6, "proportions": 0.9 },
+      "race": { "african": 0.9, "caucasian": 0.1, "asian": 0.0 },
+      "clothes": ["male_casualsuit03", "culturalibre_hero_boots_2"] },
+
+    { "name": "Hero_Goliath", "skin": "middleage_caucasian_male", "hair": "short01", "eyebrows": "eyebrow003", "eye_color": "grey",
+      "phenotype": { "gender": 1.0, "age": 0.55, "muscle": 1.0, "weight": 1.0, "height": 1.0, "proportions": 1.0 },
+      "race": { "caucasian": 0.6, "african": 0.2, "asian": 0.2 },
+      "clothes": ["cortu_cargo_pants"] },
+
+    { "name": "Hero_Aegis", "skin": "toigo_light_skin_male_bronze", "hair": "short03", "eyebrows": "eyebrow005",
+      "phenotype": { "gender": 1.0, "age": 0.5, "muscle": 0.85, "weight": 0.55, "height": 0.7, "proportions": 0.9 },
+      "race": { "caucasian": 0.5, "african": 0.2, "asian": 0.3 },
+      "clothes": ["male_worksuit01", "culturalibre_hero_boots_3"] },
+
+    { "name": "Hero_Nightjar", "skin": "young_caucasian_male", "hair": "short01", "eyebrows": "eyebrow007", "eye_color": "grey",
+      "phenotype": { "gender": 1.0, "age": 0.55, "muscle": 0.9, "weight": 0.58, "height": 0.75, "proportions": 0.95 },
+      "race": { "caucasian": 0.9, "african": 0.05, "asian": 0.05 },
+      "clothes": ["male_casualsuit04", "culturalibre_male_boots"] },
+
+    { "name": "Hero_Arcanist", "skin": "toigo_light_skin_female_bronze_with_makeup", "hair": "long01", "eyebrows": "eyebrow011", "eye_color": "bluegreen",
+      "phenotype": { "gender": 0.0, "age": 0.55, "muscle": 0.55, "weight": 0.45, "height": 0.6, "proportions": 0.85 },
+      "race": { "caucasian": 0.6, "african": 0.2, "asian": 0.2 },
+      "clothes": ["toigo_turtleneck_halter_top", "toigo_harem_pants", "toigo_ankle_boots_female"] },
+
+    { "name": "Villain_Malice", "skin": "middleage_caucasian_male", "hair": "short01", "eyebrows": "eyebrow004", "eye_color": "grey",
+      "phenotype": { "gender": 1.0, "age": 0.7, "muscle": 0.6, "weight": 0.5, "height": 0.8, "proportions": 0.8 },
+      "race": { "caucasian": 0.8, "african": 0.1, "asian": 0.1 },
+      "clothes": ["male_elegantsuit01", "culturalibre_male_boots"] }
+  ]
+}

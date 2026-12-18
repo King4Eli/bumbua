@@ -23,6 +23,15 @@ MonoBehaviour:
   - {fileID: 919132149155446097, guid: fa7497e74a7155449ac3f77195463d60, type: 3}
   - {fileID: 919132149155446097, guid: 378b170d0833f364c83aa05e43e326a8, type: 3}
   - {fileID: 919132149155446097, guid: d6f24a884e3b7fb49b2b89353d0b2232, type: 3}
+  heroPrefabs:
+  - {fileID: 919132149155446097, guid: 2e3a266ae865d0c4d92752f4d917f508, type: 3}
+  - {fileID: 919132149155446097, guid: 75ba703ebf2d3a84183f9e8bb8943a44, type: 3}
+  - {fileID: 919132149155446097, guid: 068ace77b48346446a0eb931b241ad8f, type: 3}
+  - {fileID: 919132149155446097, guid: 659c942b51f20c544b17a3f78535052c, type: 3}
+  - {fileID: 919132149155446097, guid: c8f17a1340629e740830c75d37731ef5, type: 3}
+  - {fileID: 919132149155446097, guid: f78426ce9b98ea2449af4f433bee1ab3, type: 3}
+  - {fileID: 919132149155446097, guid: 6cc55f4bf875c634a8b415d04881f4f7, type: 3}
+  - {fileID: 919132149155446097, guid: f91efb797f0704f4889d88c967e60b67, type: 3}
   carPrefab: {fileID: 919132149155446097, guid: a676c582cf709594c859cc79236d8eb2, type: 3}
   locomotionController: {fileID: 9100000, guid: 60a7498b6e4bd824a831207da5c33325, type: 2}
   locomotionTopSpeed: 3.3466337
@@ -59,6 +68,15 @@ MonoBehaviour:
   hydrantMaterial: {fileID: 2100000, guid: 55a1d193fb68bdc42a9ef356a1a7022b, type: 2}
   signalRedMaterial: {fileID: 2100000, guid: 4f91bfb0c1a245747a911d82c97ee528, type: 2}
   signalGreenMaterial: {fileID: 2100000, guid: 56909dba7cd953340b6e68107cf2826c, type: 2}
+  fxFireMaterial: {fileID: 2100000, guid: 0fdad6480a17ab447bccb9621bfeafcf, type: 2}
+  fxSparkMaterial: {fileID: 2100000, guid: 505b988b1a54171498bdd892e2a3bf67, type: 2}
+  fxSmokeMaterial: {fileID: 2100000, guid: 4bb4976c6a9df8a42afc578ced4a3d07, type: 2}
+  fxBloodMaterial: {fileID: 2100000, guid: ddf2abc5a0a85af408a462271395c27e, type: 2}
+  decalBloodMaterial: {fileID: 2100000, guid: 2cfb9c847e629744789931e1a30d5677, type: 2}
+  decalScorchMaterial: {fileID: 2100000, guid: 790e4a57d5dbc974194a068cb988d170, type: 2}
+  decalBulletMaterial: {fileID: 2100000, guid: 244be274994bd8142b843c44a07f529f, type: 2}
+  gunMetalMaterial: {fileID: 2100000, guid: 145aee1097d909c43abc82f95a59a09e, type: 2}
+  gunPolymerMaterial: {fileID: 2100000, guid: 60d438332756ef44f825c92a7fc95574, type: 2}
   terrainLayers:
   - {fileID: 8574412962073106934, guid: dc0686426de014e46b870afa26e5935f, type: 2}
   - {fileID: 8574412962073106934, guid: 89e4fe5c188800245bd175a39735311d, type: 2}

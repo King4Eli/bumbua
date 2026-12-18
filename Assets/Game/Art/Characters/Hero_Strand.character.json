@@ -1,0 +1,50 @@
+{
+  "name": "Hero_Strand",
+  "materials": [
+    {
+      "name": "skin__young_asian_female",
+      "kind": "skin",
+      "albedo": "Textures/young_asian_female/young_lightskinned_female_diffuse3.png",
+      "normal": "Textures/young_asian_female/Aksel_Skin_NRM.png"
+    },
+    {
+      "name": "clothes__culturalibre_heroine_boots_1",
+      "kind": "clothes",
+      "albedo": "Textures/culturalibre_heroine_boots_1/black.png"
+    },
+    {
+      "name": "eyebrows__eyebrow010",
+      "kind": "eyebrows",
+      "albedo": "Textures/eyebrow010/eyebrow010.png",
+      "bumpTexture": "Textures/eyebrow010/eyebrow010.png"
+    },
+    {
+      "name": "eyelashes__eyelashes02",
+      "kind": "eyelashes",
+      "albedo": "Textures/eyelashes02/eyelashes02.png"
+    },
+    {
+      "name": "clothes__female_sportsuit01",
+      "kind": "clothes",
+      "albedo": "Textures/female_sportsuit01/female_sportsuit01_diffuse.png",
+      "normal": "Textures/female_sportsuit01/female_sportsuit01_normal.png",
+      "ao": "Textures/female_sportsuit01/female_sportsuit01_ao.png"
+    },
+    {
+      "name": "eyes__eyes_brown",
+      "kind": "eyes",
+      "albedo": "Textures/eyes_brown/brown_eye.png"
+    },
+    {
+      "name": "hair__ponytail01",
+      "kind": "hair",
+      "albedo": "Textures/ponytail01/ponytail01_diffuse.png"
+    },
+    {
+      "name": "teeth__teeth_base",
+      "kind": "teeth",
+      "albedo": "Textures/teeth_base/teeth.png"
+    }
+  ],
+  "gender": 0.0
+}

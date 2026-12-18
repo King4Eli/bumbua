@@ -47,7 +47,7 @@ namespace Bumbua
         void Pause(bool value)
         {
             paused = value;
-            Time.timeScale = value ? 0 : 1;
+            TimeControl.Paused = value;
             AudioListener.pause = value;
             Cursor.lockState = value ? CursorLockMode.None : CursorLockMode.Locked;
             Cursor.visible = value;
@@ -233,6 +233,7 @@ namespace Bumbua
                 "RMB / LT    Aim       LMB / RT    Fire       R / X    Reload",
                 "1-9 0 - = [ ] \\    Select weapon       Q E / D-pad    Previous / next",
                 "G / RB    Hold to cook, release to throw a grenade       X / `    Holster",
+                "Tab / D-pad up    Character wheel       Heroes:  E  Q  LMB  RMB    Powers",
                 "F / Y    Enter or exit       W / RT    Drive       S / LT    Brake or reverse",
                 "A D / left stick    Steer       Space / B    Handbrake",
                 "Esc / Start    Pause       T    Fast forward       Y key    Time speed",
@@ -302,8 +303,39 @@ namespace Bumbua
                 }
                 Fill(new Rect(hx + 16, 54, 228, 3), new Color(1, 1, 1, .12f));
                 Fill(new Rect(hx + 16, 54, 228 * hunters.HeatProgress, 3), Gold);
-                Text(hx + 16, 61, $"Hunters  {hunters.Alive}        Kills  {combat.Kills}", 14, Color.white);
+                Text(hx + 16, 61, $"Hunters  {hunters.Alive}        Kills  {hunters.TotalKills}", 14, Color.white);
+                Text(hx + 268, 28, Reputation.Label, 15, Reputation.LabelColor);
+                Text(hx + 268, 50, $"{Reputation.Value:+0;-0;0}", 13, new Color(1, 1, 1, .7f));
             }
+
+            var powers = player.Powers;
+            var hero = powers != null ? powers.Hero : null;
+            if (hero != null && hero.id != HeroId.Civilian)
+            {
+                // hero panel: name, state, energy, powers
+                if (player.CurrentVehicle == null)
+                {
+                    float px = w - 300, py = h - 150;
+                    Fill(new Rect(px, py, 276, 126), Ink);
+                    Fill(new Rect(px, py, 5, 126), hero.glow);
+                    Text(px + 16, py + 6, hero.name.ToUpperInvariant(), 18, Color.white);
+                    Text(px + 150, py + 9, powers.Status, 13, hero.glow);
+                    Fill(new Rect(px + 16, py + 32, 244, 6), new Color(1, 1, 1, .12f));
+                    Fill(new Rect(px + 16, py + 32, 244 * powers.Energy / HeroPowers.EnergyMax, 6), powers.Energy < 20 ? Blood : hero.glow);
+                    for (int i = 0; i < hero.powers.Length; i++) Text(px + 16, py + 44 + i * 19, hero.powers[i], 12, new Color(1, 1, 1, .85f));
+                }
+                if (player.CurrentVehicle == null && Cursor.lockState == CursorLockMode.Locked)
+                {
+                    float cx = w / 2, cy = h / 2;
+                    var col = new Color(hero.glow.r, hero.glow.g, hero.glow.b, .85f);
+                    Fill(new Rect(cx - 2, cy - 2, 4, 4), col);
+                    Fill(new Rect(cx - 11, cy - 1, 5, 2), col); Fill(new Rect(cx + 6, cy - 1, 5, 2), col);
+                }
+                HeroCard(w, h, powers);
+                Toasts(w, h);
+                return;
+            }
+            HeroCard(w, h, powers);
 
             // weapon panel
             if (player.CurrentVehicle == null)
@@ -364,11 +396,32 @@ namespace Bumbua
                 }
             }
 
+            Toasts(w, h);
+        }
+
+        void Toasts(float w, float h)
+        {
             if (Time.time < s_ToastUntil && s_Toast != null)
             {
                 Fill(new Rect(w / 2 - 180, h * 0.25f, 360, 40), Ink);
                 Text(w / 2 - 162, h * 0.25f + 8, s_Toast, 17, Gold);
             }
+        }
+
+        /// <summary>Name card for a few seconds after switching characters.</summary>
+        void HeroCard(float w, float h, HeroPowers powers)
+        {
+            if (powers == null || powers.Hero == null) return;
+            float age = Time.time - powers.SwitchedAt;
+            if (age > 3.2f || age < 0) return;
+            float a = Mathf.Clamp01(Mathf.Min(age * 4f, (3.2f - age) * 2f));
+            var hero = powers.Hero;
+            float x = 40, y = h * 0.36f;
+            Fill(new Rect(x, y, 380, 96), new Color(Ink.r, Ink.g, Ink.b, Ink.a * a));
+            Fill(new Rect(x, y, 380 * a, 4), hero.glow);
+            Text(x + 18, y + 10, hero.name.ToUpperInvariant(), 34, new Color(1, 1, 1, a));
+            Text(x + 18, y + 52, hero.title, 15, new Color(hero.glow.r, hero.glow.g, hero.glow.b, a));
+            Text(x + 18, y + 72, hero.tagline, 13, new Color(1, 1, 1, .7f * a));
         }
     }
 }

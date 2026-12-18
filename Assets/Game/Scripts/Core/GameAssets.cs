@@ -12,6 +12,8 @@ namespace Bumbua
         [Header("Characters & vehicles")]
         public GameObject playerPrefab;
         public GameObject[] pedestrianPrefabs;
+        [Tooltip("Playable heroes and villains (Hero_* / Villain_* characters), matched by name.")]
+        public GameObject[] heroPrefabs;
         public GameObject carPrefab;
         public RuntimeAnimatorController locomotionController;
         [Tooltip("Blend-tree speed of the fastest clip (m/s); faster movement speeds the animation up.")]

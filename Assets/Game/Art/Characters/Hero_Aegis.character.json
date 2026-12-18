@@ -1,0 +1,50 @@
+{
+  "name": "Hero_Aegis",
+  "materials": [
+    {
+      "name": "skin__toigo_light_skin_male_bronze",
+      "kind": "skin",
+      "albedo": "Textures/toigo_light_skin_male_bronze/young_lightskinned_male_diffuse_Bronze.png",
+      "normal": "Textures/toigo_light_skin_male_bronze/Aksel_Skin_NRM.png"
+    },
+    {
+      "name": "clothes__culturalibre_hero_boots_3",
+      "kind": "clothes",
+      "albedo": "Textures/culturalibre_hero_boots_3/green.png"
+    },
+    {
+      "name": "eyebrows__eyebrow005",
+      "kind": "eyebrows",
+      "albedo": "Textures/eyebrow005/eyebrow005.png",
+      "bumpTexture": "Textures/eyebrow005/eyebrow005.png"
+    },
+    {
+      "name": "eyelashes__eyelashes02",
+      "kind": "eyelashes",
+      "albedo": "Textures/eyelashes02/eyelashes02.png"
+    },
+    {
+      "name": "eyes__eyes_brown",
+      "kind": "eyes",
+      "albedo": "Textures/eyes_brown/brown_eye.png"
+    },
+    {
+      "name": "clothes__male_worksuit01",
+      "kind": "clothes",
+      "albedo": "Textures/male_worksuit01/male_worksuit01_diffuse.png",
+      "normal": "Textures/male_worksuit01/male_worksuit01_normal.png",
+      "ao": "Textures/male_worksuit01/male_worksuit01_ao.png"
+    },
+    {
+      "name": "hair__short03",
+      "kind": "hair",
+      "albedo": "Textures/short03/short03_diffuse.png"
+    },
+    {
+      "name": "teeth__teeth_base",
+      "kind": "teeth",
+      "albedo": "Textures/teeth_base/teeth.png"
+    }
+  ],
+  "gender": 1.0
+}

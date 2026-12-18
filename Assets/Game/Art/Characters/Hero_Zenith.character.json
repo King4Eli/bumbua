@@ -1,0 +1,50 @@
+{
+  "name": "Hero_Zenith",
+  "materials": [
+    {
+      "name": "skin__young_caucasian_male",
+      "kind": "skin",
+      "albedo": "Textures/young_caucasian_male/young_lightskinned_male_diffuse.png",
+      "normal": "Textures/young_caucasian_male/Aksel_Skin_NRM.png"
+    },
+    {
+      "name": "clothes__culturalibre_hero_boots_1",
+      "kind": "clothes",
+      "albedo": "Textures/culturalibre_hero_boots_1/hero_boots_1.png"
+    },
+    {
+      "name": "eyebrows__eyebrow002",
+      "kind": "eyebrows",
+      "albedo": "Textures/eyebrow002/eyebrow002.png",
+      "bumpTexture": "Textures/eyebrow002/eyebrow002.png"
+    },
+    {
+      "name": "eyelashes__eyelashes02",
+      "kind": "eyelashes",
+      "albedo": "Textures/eyelashes02/eyelashes02.png"
+    },
+    {
+      "name": "eyes__eyes_blue",
+      "kind": "eyes",
+      "albedo": "Textures/eyes_blue/blue_eye.png"
+    },
+    {
+      "name": "clothes__male_casualsuit06",
+      "kind": "clothes",
+      "albedo": "Textures/male_casualsuit06/male_casualsuit06_diffuse.png",
+      "normal": "Textures/male_casualsuit06/male_casualsuit06_normal.png",
+      "ao": "Textures/male_casualsuit06/male_casualsuit06_ao.png"
+    },
+    {
+      "name": "hair__short02",
+      "kind": "hair",
+      "albedo": "Textures/short02/short02_diffuse.png"
+    },
+    {
+      "name": "teeth__teeth_base",
+      "kind": "teeth",
+      "albedo": "Textures/teeth_base/teeth.png"
+    }
+  ],
+  "gender": 1.0
+}

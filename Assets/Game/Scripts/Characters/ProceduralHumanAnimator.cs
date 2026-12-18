@@ -63,6 +63,17 @@ namespace Bumbua
 
         void Awake() => Init();
 
+        /// <summary>Upper limit for speeding up the mocap clips (speedsters run far faster than the run clip).</summary>
+        public float maxAnimSpeed = 1.3f;
+
+        /// <summary>Re-reads the skeleton after the model was swapped.</summary>
+        public void Rebind(float seatYaw)
+        {
+            m_Ready = false;
+            Init();
+            SeatYaw = seatYaw;
+        }
+
         public void Init()
         {
             if (m_Ready) return;
@@ -182,7 +193,7 @@ namespace Bumbua
                     if (m_Model != null) m_Model.localRotation = Quaternion.identity;
                     if (!m_Animator.enabled) m_Animator.enabled = true;
                     m_Animator.SetFloat(SpeedId, speed, 0.12f, dt);
-                    m_Animator.speed = Mathf.Clamp(speed / m_TopSpeed, 1f, 1.3f); // faster than the top clip: speed up a little, accept some stride stretch
+                    m_Animator.speed = Mathf.Clamp(speed / m_TopSpeed, 1f, maxAnimSpeed); // faster than the top clip: speed up a little, accept some stride stretch
                     m_Speed = speed;
                     return;
                 }

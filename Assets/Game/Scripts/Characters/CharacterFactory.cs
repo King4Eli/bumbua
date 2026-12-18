@@ -11,10 +11,25 @@ namespace Bumbua
         public static ProceduralHumanAnimator Spawn(GameObject modelPrefab, Vector3 position, Quaternion rotation, string name)
         {
             var root = new GameObject(name);
+            float bindYaw = BuildModel(root, modelPrefab);
+            root.transform.SetPositionAndRotation(position, rotation);
+            var anim = root.AddComponent<ProceduralHumanAnimator>();
+            anim.Init();
+            anim.SeatYaw = bindYaw;
+            return anim;
+        }
+
+        /// <summary>
+        /// Adds the model as child "Model" of root (root should be upright). Returns the seat yaw used by the
+        /// procedural seated pose (bind yaw for mocap rigs, 0 otherwise).
+        /// </summary>
+        public static float BuildModel(GameObject root, GameObject modelPrefab)
+        {
             var model = Object.Instantiate(modelPrefab, root.transform);
             model.name = "Model";
             model.transform.localPosition = Vector3.zero;
             model.transform.localRotation = Quaternion.identity;
+            model.transform.localScale = Vector3.one;
 
             var animator = model.GetComponentInChildren<Animator>();
             var bones = new HumanBones(model);
@@ -32,7 +47,7 @@ namespace Bumbua
                 var r = bones.Get(HumanBodyBones.RightUpperArm);
                 if (l != null && r != null)
                 {
-                    Vector3 right = r.position - l.position;
+                    Vector3 right = root.transform.InverseTransformDirection(r.position - l.position);
                     right.y = 0;
                     Vector3 fwd = Vector3.Cross(right.normalized, Vector3.up);
                     bindYaw = Vector3.SignedAngle(fwd, Vector3.forward, Vector3.up);
@@ -54,12 +69,7 @@ namespace Bumbua
                 smr.updateWhenOffscreen = false;
                 smr.skinnedMotionVectors = true;
             }
-
-            root.transform.SetPositionAndRotation(position, rotation);
-            var anim = root.AddComponent<ProceduralHumanAnimator>();
-            anim.Init();
-            anim.SeatYaw = mocap ? bindYaw : 0f;
-            return anim;
+            return mocap ? bindYaw : 0f;
         }
     }
 }

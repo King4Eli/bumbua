@@ -45,6 +45,20 @@ namespace Bumbua.EditorTools
             EditorApplication.isPlaying = true;
         }
 
+        /// <summary>Quick path after (re)generating characters in Blender: materials, humanoid import, hero list and combat FX.</summary>
+        [MenuItem("Tools/Bumbua/Import Characters and FX", priority = 2)]
+        public static void ImportCharacters()
+        {
+            var assets = AssetDatabase.LoadAssetAtPath<GameAssets>(Root + "/Resources/GameAssets.asset");
+            if (assets == null) { Setup(); return; }
+            AssetDatabase.Refresh();
+            BuildCharacters(assets);
+            BuildCombatMaterials(assets);
+            EditorUtility.SetDirty(assets);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[Bumbua] Imported {assets.heroPrefabs?.Length ?? 0} heroes, {assets.pedestrianPrefabs?.Length ?? 0} pedestrians");
+        }
+
         public static void RunBatch()
         {
             try { Setup(); }
@@ -479,6 +493,7 @@ namespace Bumbua.EditorTools
         static void BuildCharacters(GameAssets a)
         {
             var peds = new List<GameObject>();
+            var heroes = new List<GameObject>();
             var cache = new Dictionary<string, Material>();
             var skin = a.skinDiffusionProfile;
             foreach (var jsonPath in Directory.GetFiles(CharDir, "*.character.json"))
@@ -507,9 +522,12 @@ namespace Bumbua.EditorTools
                 var anim = go.GetComponentInChildren<Animator>();
                 if (anim == null || anim.avatar == null || !anim.avatar.isHuman)
                     Debug.LogWarning($"[Bumbua] {manifest.name}: humanoid avatar not valid - falling back to name-based bones.");
-                if (manifest.name.StartsWith("Player")) a.playerPrefab = go; else peds.Add(go);
+                if (manifest.name.StartsWith("Player")) a.playerPrefab = go;
+                else if (manifest.name.StartsWith("Hero_") || manifest.name.StartsWith("Villain_")) heroes.Add(go);
+                else peds.Add(go);
             }
             a.pedestrianPrefabs = peds.ToArray();
+            a.heroPrefabs = heroes.ToArray();
         }
 
         static Texture2D CharTex(string rel) => string.IsNullOrEmpty(rel) ? null : AssetDatabase.LoadAssetAtPath<Texture2D>($"{CharDir}/{rel}");

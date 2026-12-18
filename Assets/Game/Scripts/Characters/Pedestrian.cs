@@ -73,6 +73,9 @@ namespace Bumbua
 
             // react to fast cars nearby
             m_Panic = Mathf.Max(0, m_Panic - dt);
+            // people run from a known villain
+            var pl = PlayerController.Instance;
+            if (Reputation.Villain && pl != null && !pl.Dead && (pl.transform.position - transform.position).sqrMagnitude < 196f) m_Panic = 3f;
             foreach (var v in VehicleController.All)
             {
                 if (v.Body == null || v.Body.isKinematic) continue;

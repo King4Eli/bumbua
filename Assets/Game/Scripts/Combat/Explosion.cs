@@ -44,6 +44,7 @@ namespace Bumbua
         }
 
         public static void Flash(Vector3 pos, float scale) => I.Spawn(pos, 9000f * scale, 6f + 6f * scale, 0.06f, new Color(1f, 0.72f, 0.4f));
+        public static void Flash(Vector3 pos, float scale, Color color) => I.Spawn(pos, 9000f * scale, 6f + 6f * scale, 0.12f, color);
         public static void Blast(Vector3 pos, float radius) => I.Spawn(pos, 900000f, radius * 6f, 0.7f, new Color(1f, 0.6f, 0.3f));
 
         void Spawn(Vector3 pos, float lumens, float range, float life, Color color)
@@ -86,14 +87,59 @@ namespace Bumbua
             Visuals(pos, radius);
             CombatAudio.Explosion(pos);
             MuzzleLight.Blast(pos + Vector3.up * 0.5f, radius);
-            var cam = Camera.main;
-            if (cam != null)
-            {
-                float d = Vector3.Distance(cam.transform.position, pos);
-                ThirdPersonCamera.Shake(Mathf.Clamp01(1.4f - d / (radius * 6f)) * 1.2f);
-            }
+            ShakeFrom(pos, radius, 1.2f);
             Shooter.MakeNoise(pos, 140f, team);
+            ApplyBlast(pos, radius, damage, source, team, 1f, true);
+        }
 
+        /// <summary>Ground slam / sonic clap: dust ring, debris and a heavy push, no fire.</summary>
+        public static void Shockwave(Vector3 pos, float radius, float damage, GameObject source, Team team, float forceScale = 1.4f)
+        {
+            for (int i = 0; i < 28; i++)
+            {
+                float a = i / 28f * Mathf.PI * 2f;
+                Vector3 d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                Fx.Emit(FxKind.Dust, pos + d * 0.6f + Vector3.up * 0.3f, d * Random.Range(9f, 15f) + Vector3.up * 0.8f, Random.Range(0.9f, 1.6f),
+                    0.8f, radius * 0.45f, new Color(0.55f, 0.5f, 0.45f, 0.75f), new Color(0.6f, 0.56f, 0.5f, 0f), -0.5f, 2.2f);
+            }
+            Debris(pos, radius / 10f);
+            if (Physics.Raycast(pos + Vector3.up, Vector3.down, out var hit, 4f, Layers.MaskWorld, QueryTriggerInteraction.Ignore))
+                Fx.Decal(DecalKind.Scorch, hit.point + hit.normal * 0.2f, hit.normal, radius * 0.6f, 120f);
+            CombatAudio.Explosion(pos);
+            ShakeFrom(pos, radius, 1.5f);
+            Shooter.MakeNoise(pos, 100f, team);
+            ApplyBlast(pos, radius, damage, source, team, forceScale, false);
+        }
+
+        /// <summary>Energy burst (repulsor, arcane bolt, dark nova) in a given colour.</summary>
+        public static void Energy(Vector3 pos, float radius, float damage, Color color, GameObject source, Team team, bool hurtSource = false)
+        {
+            Fx.Emit(FxKind.Flash, pos, Vector3.zero, 0.2f, radius * 0.8f, radius * 1.6f, color * 6f, color * 2f);
+            int sparks = Mathf.Clamp(Mathf.RoundToInt(radius * 8), 10, 60);
+            for (int i = 0; i < sparks; i++)
+                Fx.Emit(FxKind.Spark, pos, Random.onUnitSphere * Random.Range(4f, 14f) * Mathf.Sqrt(radius / 3f), Random.Range(0.25f, 0.7f), 0.06f, 0.02f,
+                    color * 6f, color * 1.5f, -4f, 1f, false, 0.015f);
+            for (int i = 0; i < 4; i++)
+                Fx.Emit(FxKind.Smoke, pos + Random.insideUnitSphere * 0.3f, Random.insideUnitSphere + Vector3.up, 1.5f, radius * 0.3f, radius * 0.9f,
+                    new Color(0.3f, 0.3f, 0.32f, 0.35f), new Color(0.3f, 0.3f, 0.3f, 0f), 0.2f, 1f);
+            MuzzleLight.Flash(pos, 1f + radius * 0.4f, color);
+            CombatAudio.Shot(ShotSound.Launcher, pos, 1.4f);
+            ShakeFrom(pos, radius, 0.5f);
+            Shooter.MakeNoise(pos, 60f, team);
+            ApplyBlast(pos, radius, damage, source, team, 0.8f, hurtSource);
+        }
+
+        static void ShakeFrom(Vector3 pos, float radius, float strength)
+        {
+            var cam = Camera.main;
+            if (cam == null) return;
+            float d = Vector3.Distance(cam.transform.position, pos);
+            ThirdPersonCamera.Shake(Mathf.Clamp01(1.4f - d / (radius * 6f)) * strength);
+        }
+
+        /// <summary>Radial damage with line-of-sight falloff, ragdoll launch, rigidbody and vehicle impulses.</summary>
+        public static void ApplyBlast(Vector3 pos, float radius, float damage, GameObject source, Team team, float forceScale, bool hurtSource)
+        {
             int n = Physics.OverlapSphereNonAlloc(pos, radius, s_Cols, ~0, QueryTriggerInteraction.Collide);
             var healths = new HashSet<Health>();
             var bodies = new HashSet<Rigidbody>();
@@ -101,6 +147,7 @@ namespace Bumbua
             for (int i = 0; i < n; i++)
             {
                 var c = s_Cols[i];
+                if (!hurtSource && source != null && c.transform.IsChildOf(source.transform)) continue;
                 var h = Health.Of(c);
                 if (h != null) healths.Add(h);
                 var car = c.GetComponentInParent<VehicleController>();
@@ -110,6 +157,7 @@ namespace Bumbua
 
             foreach (var h in healths)
             {
+                if (!hurtSource && source != null && h.gameObject == source) continue;
                 Vector3 centre = h.transform.position + Vector3.up * 0.9f;
                 float dist = Vector3.Distance(pos, centre);
                 float falloff = Mathf.Clamp01(1f - dist / radius);
@@ -124,14 +172,14 @@ namespace Bumbua
                     h.Damage(new DamageInfo
                     {
                         amount = dmg, point = centre, direction = away, source = source, sourceTeam = team, explosive = true,
-                        force = away * (6f + 16f * falloff) + Vector3.up * (4f + 8f * falloff)
+                        force = (away * (6f + 16f * falloff) + Vector3.up * (4f + 8f * falloff)) * forceScale
                     });
-                if (h.bleeds && falloff > 0.35f) Fx.BloodHit(centre, away, 2.5f);
+                if (h.bleeds && falloff > 0.35f && dmg > 30f) Fx.BloodHit(centre, away, 2.5f);
             }
             foreach (var rb in bodies)
             {
                 if (rb == null) continue;
-                rb.AddExplosionForce(14f, pos, radius * 1.3f, 1.5f, ForceMode.VelocityChange);
+                rb.AddExplosionForce(14f * forceScale, pos, radius * 1.3f, 1.5f, ForceMode.VelocityChange);
             }
             foreach (var car in cars)
             {
@@ -139,8 +187,8 @@ namespace Bumbua
                 float dist = Vector3.Distance(pos, car.transform.position);
                 float falloff = Mathf.Clamp01(1f - dist / (radius * 1.2f));
                 car.BecomePhysical();
-                car.Body.AddExplosionForce(car.Body.mass * 9f * falloff + car.Body.mass * 2f, pos, radius * 1.5f, 1.2f, ForceMode.Impulse);
-                car.Body.AddTorque(Random.onUnitSphere * car.Body.mass * 2.5f * falloff, ForceMode.Impulse);
+                car.Body.AddExplosionForce((car.Body.mass * 9f * falloff + car.Body.mass * 2f) * forceScale, pos, radius * 1.5f, 1.2f, ForceMode.Impulse);
+                car.Body.AddTorque(Random.onUnitSphere * car.Body.mass * 2.5f * falloff * forceScale, ForceMode.Impulse);
                 car.TakeDamage(damage * 3.5f * falloff, team);
             }
         }
@@ -206,7 +254,10 @@ namespace Bumbua
         Rigidbody m_Body;
         static Material s_RocketMat;
 
-        public static void Launch(WeaponDef def, Vector3 pos, Vector3 vel, GameObject owner, Team team, float damageScale)
+        /// <summary>Optional target the rocket steers towards (micro-missiles).</summary>
+        public Transform homing;
+
+        public static Projectile Launch(WeaponDef def, Vector3 pos, Vector3 vel, GameObject owner, Team team, float damageScale)
         {
             GameObject go;
             if (def.mode == FireMode.Rocket)
@@ -215,6 +266,7 @@ namespace Bumbua
                 Object.Destroy(go.GetComponent<Collider>());
                 if (s_RocketMat == null) s_RocketMat = WeaponModels.Lit("Rocket", new Color(0.25f, 0.3f, 0.2f), 0.4f, 0.2f);
                 go.GetComponent<MeshRenderer>().sharedMaterial = s_RocketMat;
+                if (def.energy) go.GetComponent<MeshRenderer>().enabled = false; // the bolt is drawn with particles
                 go.transform.localScale = new Vector3(0.09f, 0.22f, 0.09f);
                 go.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(vel) * Quaternion.Euler(90, 0, 0));
             }
@@ -247,6 +299,7 @@ namespace Bumbua
             p.m_Vel = vel;
             p.m_Born = Time.time;
             p.m_Body = go.GetComponent<Rigidbody>();
+            return p;
         }
 
         void Update()
@@ -265,16 +318,31 @@ namespace Bumbua
                     return;
                 }
                 transform.position += step;
+                if (homing != null)
+                {
+                    Vector3 want = (homing.position + Vector3.up * 1.1f - transform.position).normalized * m_Vel.magnitude;
+                    m_Vel = Vector3.RotateTowards(m_Vel, want, 3.5f * dt, 0f);
+                    if (m_Vel.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(m_Vel) * Quaternion.Euler(90, 0, 0);
+                }
                 m_TrailTimer -= dt;
                 if (m_TrailTimer <= 0)
                 {
                     m_TrailTimer = 0.018f;
                     Vector3 tail = transform.position - m_Vel.normalized * 0.3f;
-                    Fx.Emit(FxKind.Smoke, tail, Random.insideUnitSphere * 0.4f + Vector3.up * 0.3f, Random.Range(1.6f, 2.6f), 0.18f, 1.1f,
-                        new Color(0.75f, 0.74f, 0.72f, 0.5f), new Color(0.8f, 0.8f, 0.8f, 0f), 0.2f, 1.2f);
-                    Fx.Emit(FxKind.Fire, tail, -m_Vel.normalized * 4f, 0.08f, 0.3f, 0.12f, new Color(8f, 4f, 1.2f), new Color(3f, 0.8f, 0.1f));
+                    if (m_Def.energy)
+                    {
+                        // glowing bolt: bright core plus a fading streak
+                        Fx.Emit(FxKind.Flash, transform.position, Vector3.zero, 0.05f, 0.5f, 0.35f, m_Def.energyColor * 7f, m_Def.energyColor * 4f);
+                        Fx.Emit(FxKind.Spark, tail, -m_Vel * 0.05f + Random.insideUnitSphere, 0.25f, 0.18f, 0.04f, m_Def.energyColor * 5f, m_Def.energyColor, 0f, 2f, false, 0.01f);
+                    }
+                    else
+                    {
+                        Fx.Emit(FxKind.Smoke, tail, Random.insideUnitSphere * 0.4f + Vector3.up * 0.3f, Random.Range(1.6f, 2.6f), 0.18f, 1.1f,
+                            new Color(0.75f, 0.74f, 0.72f, 0.5f), new Color(0.8f, 0.8f, 0.8f, 0f), 0.2f, 1.2f);
+                        Fx.Emit(FxKind.Fire, tail, -m_Vel.normalized * 4f, 0.08f, 0.3f, 0.12f, new Color(8f, 4f, 1.2f), new Color(3f, 0.8f, 0.1f));
+                    }
                 }
-                if (Time.frameCount % 3 == 0) MuzzleLight.Flash(transform.position, 0.5f);
+                if (Time.frameCount % 3 == 0) { if (m_Def.energy) MuzzleLight.Flash(transform.position, 0.4f, m_Def.energyColor); else MuzzleLight.Flash(transform.position, 0.5f); }
                 if (age > 7f) Detonate();
             }
             else
@@ -303,7 +371,8 @@ namespace Bumbua
         {
             if (m_Done) return;
             m_Done = true;
-            Explosion.Spawn(transform.position, m_Def.blastRadius, m_Def.blastDamage * m_DamageScale, m_Owner, m_Team);
+            if (m_Def.energy) Explosion.Energy(transform.position, m_Def.blastRadius, m_Def.blastDamage * m_DamageScale, m_Def.energyColor, m_Owner, m_Team);
+            else Explosion.Spawn(transform.position, m_Def.blastRadius, m_Def.blastDamage * m_DamageScale, m_Owner, m_Team);
             Destroy(gameObject);
         }
     }

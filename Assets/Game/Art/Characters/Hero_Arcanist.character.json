@@ -1,0 +1,55 @@
+{
+  "name": "Hero_Arcanist",
+  "materials": [
+    {
+      "name": "skin__toigo_light_skin_female_bronze_with_makeup",
+      "kind": "skin",
+      "albedo": "Textures/toigo_light_skin_female_bronze_with_makeup/young_lightskinned_female_diffuse6.png",
+      "normal": "Textures/toigo_light_skin_female_bronze_with_makeup/Aksel_Skin_NRM.png"
+    },
+    {
+      "name": "eyebrows__eyebrow011",
+      "kind": "eyebrows",
+      "albedo": "Textures/eyebrow011/eyebrow011.png",
+      "bumpTexture": "Textures/eyebrow011/eyebrow011.png"
+    },
+    {
+      "name": "eyelashes__eyelashes02",
+      "kind": "eyelashes",
+      "albedo": "Textures/eyelashes02/eyelashes02.png"
+    },
+    {
+      "name": "eyes__eyes_bluegreen",
+      "kind": "eyes",
+      "albedo": "Textures/eyes_bluegreen/bluegreen_eye.png"
+    },
+    {
+      "name": "hair__long01",
+      "kind": "hair",
+      "albedo": "Textures/long01/long01_diffuse.png"
+    },
+    {
+      "name": "teeth__teeth_base",
+      "kind": "teeth",
+      "albedo": "Textures/teeth_base/teeth.png"
+    },
+    {
+      "name": "clothes__toigo_ankle_boots_female",
+      "kind": "clothes",
+      "albedo": "Textures/toigo_ankle_boots_female/BootsAnkle.png",
+      "normal": "Textures/toigo_ankle_boots_female/BootsAnkle-norm.png",
+      "specular": "Textures/toigo_ankle_boots_female/BootsAnkle-spec.png"
+    },
+    {
+      "name": "clothes__toigo_harem_pants",
+      "kind": "clothes",
+      "albedo": "Textures/toigo_harem_pants/HaremPants.png"
+    },
+    {
+      "name": "clothes__toigo_turtleneck_halter_top",
+      "kind": "clothes",
+      "albedo": "Textures/toigo_turtleneck_halter_top/ShadesTex-PINK.png"
+    }
+  ],
+  "gender": 0.0
+}

@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
@@ -39,6 +40,14 @@ namespace Bumbua
             cycle.timeOfDay = 15.8f;
             yield return new WaitForSeconds(2f);
 
+            if (HeroesRequested)
+            {
+                File.Delete(Path.Combine(TempDir, "bumbua_heroes.txt"));
+                yield return HeroShots(player);
+                File.WriteAllText(Path.Combine(m_Dir, "done.txt"), "ok");
+                Log("done");
+                yield break;
+            }
             if (CombatRequested)
             {
                 File.Delete(Path.Combine(TempDir, "bumbua_combat.txt"));
@@ -127,6 +136,154 @@ namespace Bumbua
 
             File.WriteAllText(Path.Combine(m_Dir, "done.txt"), "ok");
             Log("done");
+        }
+
+        static bool HeroesRequested => File.Exists(Path.Combine(TempDir, "bumbua_heroes.txt"));
+
+        /// <summary>Hero review: every character's costume, then each signature power in action.</summary>
+        IEnumerator HeroShots(PlayerController player)
+        {
+            var powers = player.Powers;
+            Transform pt = player.transform;
+            pt.rotation = Quaternion.LookRotation(Vector3.right);
+            player.Health.SetMax(100000f);
+            Vector3 start = pt.position, f = Vector3.right, r = Vector3.back; // facing east along the sidewalk; block to the north
+            var layout = GameBootstrap.Layout;
+            var prefabs = GameAssets.Instance.pedestrianPrefabs;
+            Log($"hero prefabs {(GameAssets.Instance.heroPrefabs != null ? GameAssets.Instance.heroPrefabs.Length : 0)}");
+
+            IEnumerator Hold(float seconds, System.Func<Vector3> camPos, System.Func<Vector3> look, float fov = 45f)
+            {
+                float t = 0;
+                while (t < seconds)
+                {
+                    t += Time.deltaTime;
+                    m_Cam.transform.position = camPos();
+                    m_Cam.transform.LookAt(look());
+                    m_Cam.fieldOfView = fov;
+                    yield return null;
+                }
+            }
+            IEnumerator Snap(string n)
+            {
+                Capture(n);
+                for (int i = 0; i < 3; i++) yield return null;
+            }
+            Vector3 P() => pt.position;
+            Vector3 Front() => P() + pt.forward * 3.2f + pt.right * 1.2f + Vector3.up * 1.4f;
+            Vector3 Chase() => P() - f * 4.5f + r * 1.6f + Vector3.up * 2.2f;
+            Vector3 Body() => P() + Vector3.up * 1.1f * player.ModelScale;
+            List<Hunter> Targets(int count)
+            {
+                var list = new List<Hunter>();
+                for (int i = 0; i < count; i++)
+                {
+                    var h = Hunter.Spawn(prefabs[i % prefabs.Length], start + f * (9f + i * 2.5f) + r * (i - 1) * 1.5f, layout, player, 1);
+                    h.enabled = false;
+                    list.Add(h);
+                }
+                return list;
+            }
+
+            // 1. costume line-up
+            foreach (var hero in Heroes.All)
+            {
+                powers.Switch(hero.id, false);
+                yield return Hold(0.7f, Front, Body, 38f);
+                Log($"{hero.name}: input {player.MoveInput} vel {player.Velocity} pos {pt.position} pad {(UnityEngine.InputSystem.Gamepad.current != null ? UnityEngine.InputSystem.Gamepad.current.name : "none")}");
+                yield return Snap("h01_" + hero.name.Replace(" ", ""));
+            }
+
+            // 2. powers
+            powers.Switch(HeroId.Zenith, true);
+            yield return Hold(0.4f, Chase, () => P() + f * 10f);
+            powers.Simulate(false, false, true); // take off
+            yield return Hold(1.6f, () => P() - f * 6f + r * 3f + Vector3.up * 1f, Body, 50f);
+            yield return Snap("h02_zenith_hover");
+            var zt = Targets(1);
+            powers.SimAim = true;
+            yield return Hold(0.6f, () => P() - f * 3f + r * 1.5f + Vector3.up * 1.5f, () => zt[0].transform.position + Vector3.up, 50f);
+            yield return Snap("h03_zenith_solar_eyes");
+            powers.SimAim = false;
+            Log($"solar eyes target dead {zt[0].IsDown}");
+            powers.Simulate(false, false, true); // land
+            yield return Hold(1.2f, Chase, Body);
+
+            powers.Switch(HeroId.Strand, true);
+            yield return Hold(0.4f, () => P() - f * 3f + Vector3.up * 2f, () => P() + Vector3.forward * 15f + Vector3.up * 12f, 60f);
+            powers.Simulate(false, false, true); // web zip towards the building face
+            yield return Hold(0.35f, () => start - f * 5f + r * 4f + Vector3.up * 3f, Body, 55f);
+            yield return Snap("h04_strand_zip");
+            yield return Hold(1.5f, () => start - f * 5f + r * 4f + Vector3.up * 3f, Body, 55f);
+            Log($"strand after zip y={P().y:0.0}");
+            yield return Snap("h05_strand_after_zip");
+            player.Teleport(start);
+
+            powers.Switch(HeroId.Volt, true);
+            var vt = Targets(3);
+            yield return Hold(0.5f, Chase, () => P() + f * 10f);
+            powers.Simulate(true, false, false);
+            yield return Hold(0.05f, Chase, () => P() + f * 10f);
+            yield return Snap("h06_volt_chain_lightning");
+            yield return Hold(0.5f, Chase, () => P() + f * 10f);
+            int vDead = 0; foreach (var h in vt) if (h.IsDown) vDead++;
+            Log($"chain lightning killed {vDead}/3");
+
+            powers.Switch(HeroId.Goliath, true);
+            yield return Hold(0.3f, Front, Body);
+            powers.Simulate(false, false, true); // transform
+            yield return Hold(1.2f, () => P() + f * 5f + r * 2.5f + Vector3.up * 2f, Body, 45f);
+            yield return Snap("h07_goliath_transformed");
+            Log($"goliath scale {player.ModelScale:0.00}");
+            var gt = Targets(1);
+            gt[0].transform.position = P() + f * 2.6f;
+            yield return Hold(0.2f, Chase, Body);
+            powers.Simulate(true, false, false);
+            yield return Hold(0.25f, () => P() + r * 6f + Vector3.up * 2f, () => P() + f * 4f, 55f);
+            yield return Snap("h08_goliath_smash");
+            Log($"smash target dead {gt[0].IsDown}");
+            powers.Simulate(false, false, true);
+            yield return Hold(0.8f, Chase, Body);
+
+            powers.Switch(HeroId.Aegis, true);
+            powers.Simulate(false, false, true);
+            yield return Hold(1.4f, () => P() + f * 4f + r * 3f + Vector3.up * 0.5f, Body, 45f);
+            yield return Snap("h09_aegis_thrusters");
+            powers.Simulate(true, false, false);
+            yield return Hold(0.12f, () => P() - f * 3f + r * 1.5f + Vector3.up * 1f, () => P() + f * 20f, 50f);
+            yield return Snap("h10_aegis_pulse");
+            powers.Simulate(false, false, true);
+            yield return Hold(1.2f, Chase, Body);
+
+            powers.Switch(HeroId.Nightjar, true);
+            Targets(2);
+            yield return Hold(0.4f, Chase, Body);
+            powers.Simulate(false, true, false); // smoke bomb
+            yield return Hold(1.2f, () => P() + f * 7f + r * 5f + Vector3.up * 2.5f, Body, 50f);
+            yield return Snap("h11_nightjar_smoke");
+
+            powers.Switch(HeroId.Arcanist, true);
+            yield return Hold(0.6f, Chase, Body);
+            powers.Simulate(false, true, false); // ward
+            yield return Hold(0.5f, Front, Body, 45f);
+            yield return Snap("h12_arcanist_ward");
+            Vector3 before = P();
+            powers.Simulate(false, false, true); // portal step forward
+            yield return Hold(0.15f, () => before - f * 4f + r * 2f + Vector3.up * 2f, () => before + f * 10f, 60f);
+            yield return Snap("h13_arcanist_portal");
+            Log($"portal moved {Vector3.Distance(before, P()):0.0} m");
+
+            powers.Switch(HeroId.Malice, true);
+            var mt = Targets(1);
+            yield return Hold(0.5f, Chase, () => mt[0].transform.position);
+            powers.SimAim = true;
+            yield return Hold(0.6f, Chase, () => mt[0].transform.position + Vector3.up, 50f);
+            yield return Snap("h14_malice_drain");
+            powers.SimAim = false;
+            powers.Simulate(false, true, false); // ruin nova
+            yield return Hold(0.15f, () => P() + r * 9f + Vector3.up * 3f, Body, 60f);
+            yield return Snap("h15_malice_nova");
+            Log($"rep {Reputation.Label} {Reputation.Value:0}");
         }
 
         static bool CombatRequested => File.Exists(Path.Combine(TempDir, "bumbua_combat.txt"));

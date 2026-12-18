@@ -1,0 +1,40 @@
+{
+  "name": "Ped_Emily",
+  "materials": {
+    "skin__young_caucasian_female": {
+      "kind": "skin",
+      "albedo": "Textures/young_caucasian_female/young_lightskinned_female_diffuse.png",
+      "normal": "Textures/young_caucasian_female/Aksel_Skin_NRM.png"
+    },
+    "eyelashes__eyelashes02": {
+      "kind": "eyelashes",
+      "albedo": "Textures/eyelashes02/eyelashes02.png"
+    },
+    "clothes__female_sportsuit01": {
+      "kind": "clothes",
+      "albedo": "Textures/female_sportsuit01/female_sportsuit01_diffuse.png",
+      "normal": "Textures/female_sportsuit01/female_sportsuit01_normal.png",
+      "ao": "Textures/female_sportsuit01/female_sportsuit01_ao.png"
+    },
+    "eyes__eyes_bluegreen": {
+      "kind": "eyes",
+      "albedo": "Textures/eyes_bluegreen/bluegreen_eye.png"
+    },
+    "eyebrows__mindfront_eyebrows_01": {
+      "kind": "eyebrows"
+    },
+    "hair__ponytail01": {
+      "kind": "hair",
+      "albedo": "Textures/ponytail01/ponytail01_diffuse.png"
+    },
+    "clothes__shoes06": {
+      "kind": "clothes",
+      "albedo": "Textures/shoes06/shoes06_diffuse.png"
+    },
+    "teeth__teeth_base": {
+      "kind": "teeth",
+      "albedo": "Textures/teeth_base/teeth.png"
+    }
+  },
+  "gender": 0.0
+}

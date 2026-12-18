@@ -1,0 +1,41 @@
+{
+  "name": "Ped_Aisha",
+  "materials": {
+    "hair__afro01": {
+      "kind": "hair",
+      "albedo": "Textures/afro01/afro_diffuse.png"
+    },
+    "skin__middleage_african_female": {
+      "kind": "skin",
+      "albedo": "Textures/middleage_african_female/middleage_darkskinned_female_diffuse.png",
+      "normal": "Textures/middleage_african_female/Aksel_Skin_NRM.png"
+    },
+    "eyelashes__eyelashes02": {
+      "kind": "eyelashes",
+      "albedo": "Textures/eyelashes02/eyelashes02.png"
+    },
+    "clothes__female_casualsuit01": {
+      "kind": "clothes",
+      "albedo": "Textures/female_casualsuit01/female_casualsuit01_diffuse.png",
+      "normal": "Textures/female_casualsuit01/female_casualsuit01_normal.png",
+      "ao": "Textures/female_casualsuit01/female_casualsuit01_ao.png"
+    },
+    "eyes__eyes_brown": {
+      "kind": "eyes",
+      "albedo": "Textures/eyes_brown/brown_eye.png"
+    },
+    "eyebrows__mindfront_eyebrows_02": {
+      "kind": "eyebrows"
+    },
+    "teeth__teeth_base": {
+      "kind": "teeth",
+      "albedo": "Textures/teeth_base/teeth.png"
+    },
+    "clothes__toigo_flats": {
+      "kind": "clothes",
+      "albedo": "Textures/toigo_flats/Shoe.png",
+      "specular": "Textures/toigo_flats/ShoeSpec.png"
+    }
+  },
+  "gender": 0.0
+}

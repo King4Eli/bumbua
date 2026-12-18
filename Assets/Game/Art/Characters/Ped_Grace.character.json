@@ -1,0 +1,43 @@
+{
+  "name": "Ped_Grace",
+  "materials": {
+    "hair__bob02": {
+      "kind": "hair",
+      "albedo": "Textures/bob02/bob02_diffuse.png"
+    },
+    "skin__old_caucasian_female": {
+      "kind": "skin",
+      "albedo": "Textures/old_caucasian_female/old_lightskinned_female_diffuse.png",
+      "normal": "Textures/old_caucasian_female/Aksel_Skin_NRM.png"
+    },
+    "eyebrows__eyebrow004": {
+      "kind": "eyebrows",
+      "albedo": "Textures/eyebrow004/eyebrow004.png",
+      "bumpTexture": "Textures/eyebrow004/eyebrow004.png"
+    },
+    "eyelashes__eyelashes02": {
+      "kind": "eyelashes",
+      "albedo": "Textures/eyelashes02/eyelashes02.png"
+    },
+    "clothes__female_casualsuit02": {
+      "kind": "clothes",
+      "albedo": "Textures/female_casualsuit02/female_casualsuit02_diffuse.png",
+      "normal": "Textures/female_casualsuit02/female_casualsuit02_normal.png",
+      "ao": "Textures/female_casualsuit02/female_casualsuit02_ao.png"
+    },
+    "eyes__eyes_grey": {
+      "kind": "eyes",
+      "albedo": "Textures/eyes_grey/grey_eye.png"
+    },
+    "teeth__teeth_base": {
+      "kind": "teeth",
+      "albedo": "Textures/teeth_base/teeth.png"
+    },
+    "clothes__toigo_flats": {
+      "kind": "clothes",
+      "albedo": "Textures/toigo_flats/Shoe.png",
+      "specular": "Textures/toigo_flats/ShoeSpec.png"
+    }
+  },
+  "gender": 0.0
+}

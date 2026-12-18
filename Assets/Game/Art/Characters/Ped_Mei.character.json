@@ -1,0 +1,49 @@
+{
+  "name": "Ped_Mei",
+  "materials": {
+    "skin__young_asian_female": {
+      "kind": "skin",
+      "albedo": "Textures/young_asian_female/young_lightskinned_female_diffuse3.png",
+      "normal": "Textures/young_asian_female/Aksel_Skin_NRM.png"
+    },
+    "eyebrows__eyebrow010": {
+      "kind": "eyebrows",
+      "albedo": "Textures/eyebrow010/eyebrow010.png",
+      "bumpTexture": "Textures/eyebrow010/eyebrow010.png"
+    },
+    "eyelashes__eyelashes02": {
+      "kind": "eyelashes",
+      "albedo": "Textures/eyelashes02/eyelashes02.png"
+    },
+    "eyes__eyes_brown": {
+      "kind": "eyes",
+      "albedo": "Textures/eyes_brown/brown_eye.png"
+    },
+    "teeth__teeth_base": {
+      "kind": "teeth",
+      "albedo": "Textures/teeth_base/teeth.png"
+    },
+    "clothes__toigo_ballet_flats": {
+      "kind": "clothes",
+      "albedo": "Textures/toigo_ballet_flats/BalletFlats.png",
+      "normal": "Textures/toigo_ballet_flats/BalletFlatsPlainNorm.png",
+      "specular": "Textures/toigo_ballet_flats/BalletFlatsSPEC.png"
+    },
+    "clothes__toigo_basic_tucked_t-shirt": {
+      "kind": "clothes",
+      "bumpTexture": "Textures/toigo_basic_tucked_t-shirt/T-shirt_basic-bump.png",
+      "albedo": "Textures/toigo_basic_tucked_t-shirt/T-shirt_basic.png"
+    },
+    "hair__toigo_blunt_bob_with_bangs": {
+      "kind": "hair",
+      "normal": "Textures/toigo_blunt_bob_with_bangs/BakedHairNORMAL.png",
+      "specular": "Textures/toigo_blunt_bob_with_bangs/BakedHair_spec.png",
+      "albedo": "Textures/toigo_blunt_bob_with_bangs/AuburnHair.png"
+    },
+    "clothes__toigo_wool_pants": {
+      "kind": "clothes",
+      "albedo": "Textures/toigo_wool_pants/Pants_wool.png"
+    }
+  },
+  "gender": 0.0
+}

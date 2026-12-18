@@ -1,0 +1,41 @@
+{
+  "name": "Player_Marcus",
+  "materials": {
+    "skin__mindfront_aksel_skin": {
+      "kind": "skin",
+      "albedo": "Textures/mindfront_aksel_skin/Aksel_Skin_diffuse.png",
+      "normal": "Textures/mindfront_aksel_skin/Aksel_Skin_NRM.png",
+      "specular": "Textures/mindfront_aksel_skin/Aksel_Skin_SPEC.png"
+    },
+    "eyelashes__eyelashes02": {
+      "kind": "eyelashes",
+      "albedo": "Textures/eyelashes02/eyelashes02.png"
+    },
+    "eyes__eyes_brownlight": {
+      "kind": "eyes",
+      "albedo": "Textures/eyes_brownlight/brownlight_eye.png"
+    },
+    "clothes__male_casualsuit02": {
+      "kind": "clothes",
+      "albedo": "Textures/male_casualsuit02/male_casualsuit02_diffuse.png",
+      "normal": "Textures/male_casualsuit02/male_casualsuit02_normal.png",
+      "ao": "Textures/male_casualsuit02/male_casualsuit02_ao.png"
+    },
+    "eyebrows__mindfront_eyebrows_03": {
+      "kind": "eyebrows"
+    },
+    "clothes__shoes02": {
+      "kind": "clothes",
+      "albedo": "Textures/shoes02/shoes02_diffuse.png"
+    },
+    "hair__short02": {
+      "kind": "hair",
+      "albedo": "Textures/short02/short02_diffuse.png"
+    },
+    "teeth__teeth_base": {
+      "kind": "teeth",
+      "albedo": "Textures/teeth_base/teeth.png"
+    }
+  },
+  "gender": 1.0
+}

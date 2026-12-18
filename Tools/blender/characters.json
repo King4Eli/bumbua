@@ -1,0 +1,54 @@
+{
+  "defaults": { "eyes": "high-poly", "eyelashes": "eyelashes02", "teeth": "teeth_base", "eye_color": "brown" },
+  "characters": [
+    { "name": "Player_Marcus", "skin": "mindfront_aksel_skin", "hair": "short02", "eyebrows": "mindfront_eyebrows_03", "eye_color": "brownlight",
+      "phenotype": { "gender": 1.0, "age": 0.52, "muscle": 0.72, "weight": 0.55, "height": 0.62, "proportions": 0.7 },
+      "race": { "caucasian": 0.8, "african": 0.1, "asian": 0.1 },
+      "clothes": ["male_casualsuit02", "shoes02"] },
+
+    { "name": "Ped_DeShawn", "skin": "mindfront_skin_male_african_middleage", "hair": "short04", "eyebrows": "mindfront_eyebrows_07",
+      "phenotype": { "gender": 1.0, "age": 0.55, "muscle": 0.65, "weight": 0.6, "height": 0.6, "proportions": 0.6 },
+      "race": { "african": 0.95, "caucasian": 0.05, "asian": 0.0 },
+      "clothes": ["male_casualsuit04", "shoes01"] },
+
+    { "name": "Ped_Kenji", "skin": "young_asian_male", "hair": "short03", "eyebrows": "eyebrow007",
+      "phenotype": { "gender": 1.0, "age": 0.45, "muscle": 0.5, "weight": 0.45, "height": 0.5 },
+      "race": { "asian": 0.95, "caucasian": 0.05, "african": 0.0 },
+      "clothes": ["namuhekam_male_polo_shirt", "cortu_cargo_pants", "shoes05"] },
+
+    { "name": "Ped_Frank", "skin": "middleage_caucasian_male", "hair": "short01", "eyebrows": "mindfront_eyebrows_10", "eye_color": "blue",
+      "phenotype": { "gender": 1.0, "age": 0.72, "muscle": 0.45, "weight": 0.72, "height": 0.55 },
+      "race": { "caucasian": 1.0, "african": 0.0, "asian": 0.0 },
+      "clothes": ["male_elegantsuit01", "shoes03"] },
+
+    { "name": "Ped_Luis", "skin": "toigo_light_skin_male_bronze", "hair": "short02", "eyebrows": "mindfront_eyebrows_05",
+      "phenotype": { "gender": 1.0, "age": 0.4, "muscle": 0.6, "weight": 0.5, "height": 0.48 },
+      "race": { "caucasian": 0.6, "african": 0.2, "asian": 0.2 },
+      "clothes": ["male_worksuit01", "toigo_ankle_boots_male"] },
+
+    { "name": "Ped_Aisha", "skin": "middleage_african_female", "hair": "afro01", "eyebrows": "mindfront_eyebrows_02",
+      "phenotype": { "gender": 0.0, "age": 0.48, "muscle": 0.5, "weight": 0.5, "height": 0.52 },
+      "race": { "african": 0.95, "caucasian": 0.05, "asian": 0.0 },
+      "clothes": ["female_casualsuit01", "toigo_flats"] },
+
+    { "name": "Ped_Emily", "skin": "young_caucasian_female", "hair": "ponytail01", "eyebrows": "mindfront_eyebrows_01", "eye_color": "bluegreen",
+      "phenotype": { "gender": 0.0, "age": 0.4, "muscle": 0.55, "weight": 0.42, "height": 0.55 },
+      "race": { "caucasian": 1.0, "african": 0.0, "asian": 0.0 },
+      "clothes": ["female_sportsuit01", "shoes06"] },
+
+    { "name": "Ped_Mei", "skin": "young_asian_female", "hair": "toigo_blunt_bob_with_bangs", "eyebrows": "eyebrow010",
+      "phenotype": { "gender": 0.0, "age": 0.42, "muscle": 0.45, "weight": 0.4, "height": 0.45 },
+      "race": { "asian": 1.0, "caucasian": 0.0, "african": 0.0 },
+      "clothes": ["toigo_basic_tucked_t-shirt", "toigo_wool_pants", "toigo_ballet_flats"] },
+
+    { "name": "Ped_Sofia", "skin": "toigo_light_skin_female_bronze_with_makeup", "hair": "long01", "eyebrows": "mindfront_eyebrows_04",
+      "phenotype": { "gender": 0.0, "age": 0.5, "muscle": 0.5, "weight": 0.5, "height": 0.5 },
+      "race": { "caucasian": 0.7, "african": 0.15, "asian": 0.15 },
+      "clothes": ["female_elegantsuit01", "toigo_stiletto_booties"] },
+
+    { "name": "Ped_Grace", "skin": "old_caucasian_female", "hair": "bob02", "eyebrows": "eyebrow004", "eye_color": "grey",
+      "phenotype": { "gender": 0.0, "age": 0.85, "muscle": 0.35, "weight": 0.6, "height": 0.42 },
+      "race": { "caucasian": 1.0, "african": 0.0, "asian": 0.0 },
+      "clothes": ["female_casualsuit02", "toigo_flats"] }
+  ]
+}

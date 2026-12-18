@@ -1,0 +1,38 @@
+{
+  "name": "Ped_Frank",
+  "materials": {
+    "skin__middleage_caucasian_male": {
+      "kind": "skin",
+      "albedo": "Textures/middleage_caucasian_male/middleage_lightskinned_male_diffuse.png",
+      "normal": "Textures/middleage_caucasian_male/Aksel_Skin_NRM.png"
+    },
+    "eyelashes__eyelashes02": {
+      "kind": "eyelashes",
+      "albedo": "Textures/eyelashes02/eyelashes02.png"
+    },
+    "eyes__eyes_blue": {
+      "kind": "eyes",
+      "albedo": "Textures/eyes_blue/blue_eye.png"
+    },
+    "clothes__male_elegantsuit01": {
+      "kind": "clothes",
+      "albedo": "Textures/male_elegantsuit01/male_elegantsuit01_diffuse.png"
+    },
+    "eyebrows__mindfront_eyebrows_10": {
+      "kind": "eyebrows"
+    },
+    "clothes__shoes03": {
+      "kind": "clothes",
+      "albedo": "Textures/shoes03/shoes03_diffuse.png"
+    },
+    "hair__short01": {
+      "kind": "hair",
+      "albedo": "Textures/short01/short01_diffuse.png"
+    },
+    "teeth__teeth_base": {
+      "kind": "teeth",
+      "albedo": "Textures/teeth_base/teeth.png"
+    }
+  },
+  "gender": 1.0
+}

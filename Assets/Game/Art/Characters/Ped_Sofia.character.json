@@ -1,0 +1,41 @@
+{
+  "name": "Ped_Sofia",
+  "materials": {
+    "skin__toigo_light_skin_female_bronze_with_makeup": {
+      "kind": "skin",
+      "albedo": "Textures/toigo_light_skin_female_bronze_with_makeup/young_lightskinned_female_diffuse6.png",
+      "normal": "Textures/toigo_light_skin_female_bronze_with_makeup/Aksel_Skin_NRM.png"
+    },
+    "eyelashes__eyelashes02": {
+      "kind": "eyelashes",
+      "albedo": "Textures/eyelashes02/eyelashes02.png"
+    },
+    "clothes__female_elegantsuit01": {
+      "kind": "clothes",
+      "albedo": "Textures/female_elegantsuit01/female_elegantsuit01_diffuse.png",
+      "normal": "Textures/female_elegantsuit01/female_elegantsuit01_normal.png",
+      "ao": "Textures/female_elegantsuit01/female_elegantsuit01_ao.png"
+    },
+    "eyes__eyes_brown": {
+      "kind": "eyes",
+      "albedo": "Textures/eyes_brown/brown_eye.png"
+    },
+    "hair__long01": {
+      "kind": "hair",
+      "albedo": "Textures/long01/long01_diffuse.png"
+    },
+    "eyebrows__mindfront_eyebrows_04": {
+      "kind": "eyebrows"
+    },
+    "teeth__teeth_base": {
+      "kind": "teeth",
+      "albedo": "Textures/teeth_base/teeth.png"
+    },
+    "clothes__toigo_stiletto_booties": {
+      "kind": "clothes",
+      "albedo": "Textures/toigo_stiletto_booties/bootiesUV.png",
+      "normal": "Textures/toigo_stiletto_booties/bootiesNORM.png"
+    }
+  },
+  "gender": 0.0
+}

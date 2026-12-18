@@ -1,0 +1,42 @@
+{
+  "name": "Ped_Luis",
+  "materials": {
+    "skin__toigo_light_skin_male_bronze": {
+      "kind": "skin",
+      "albedo": "Textures/toigo_light_skin_male_bronze/young_lightskinned_male_diffuse_Bronze.png",
+      "normal": "Textures/toigo_light_skin_male_bronze/Aksel_Skin_NRM.png"
+    },
+    "eyelashes__eyelashes02": {
+      "kind": "eyelashes",
+      "albedo": "Textures/eyelashes02/eyelashes02.png"
+    },
+    "eyes__eyes_brown": {
+      "kind": "eyes",
+      "albedo": "Textures/eyes_brown/brown_eye.png"
+    },
+    "clothes__male_worksuit01": {
+      "kind": "clothes",
+      "albedo": "Textures/male_worksuit01/male_worksuit01_diffuse.png",
+      "normal": "Textures/male_worksuit01/male_worksuit01_normal.png",
+      "ao": "Textures/male_worksuit01/male_worksuit01_ao.png"
+    },
+    "eyebrows__mindfront_eyebrows_05": {
+      "kind": "eyebrows"
+    },
+    "hair__short02": {
+      "kind": "hair",
+      "albedo": "Textures/short02/short02_diffuse.png"
+    },
+    "teeth__teeth_base": {
+      "kind": "teeth",
+      "albedo": "Textures/teeth_base/teeth.png"
+    },
+    "clothes__toigo_ankle_boots_male": {
+      "kind": "clothes",
+      "albedo": "Textures/toigo_ankle_boots_male/BootsAnkleM.png",
+      "normal": "Textures/toigo_ankle_boots_male/BootsAnkle-norm.png",
+      "specular": "Textures/toigo_ankle_boots_male/BootsAnkle-spec.png"
+    }
+  },
+  "gender": 1.0
+}

@@ -90,116 +90,263 @@ namespace Bumbua
             return m;
         }
 
-        static void Attach(Transform anchor, PrimitiveType type, Material material, Vector3 position, Quaternion rotation, Vector3 size)
+        // A rigid attachment is one cached mesh, with separate channels for its housing,
+        // bevels, lens glass and thin light strips. No physics shapes are added to the rig.
+        static readonly Dictionary<string, Mesh> s_Meshes = new Dictionary<string, Mesh>();
+
+        sealed class Surface
         {
-            var part = GameObject.CreatePrimitive(type);
-            var collider = part.GetComponent<Collider>();
-            collider.enabled = false;
-            if (Application.isPlaying) Object.Destroy(collider);
-            else Object.DestroyImmediate(collider);
-            part.name = material.name;
-            part.layer = anchor.gameObject.layer;
-            part.GetComponent<MeshRenderer>().sharedMaterial = material;
-            part.transform.SetPositionAndRotation(position, rotation);
-            part.transform.localScale = size;
-            part.transform.SetParent(anchor, true);
+            readonly List<Vector3> positions = new List<Vector3>();
+            readonly List<Vector2> uv = new List<Vector2>();
+            readonly List<int>[] indices = { new List<int>(), new List<int>(), new List<int>(), new List<int>() };
+
+            public void Patch(int slot, int columns, int rows, System.Func<float,float,Vector3> point, bool reverse = false)
+            {
+                int start = positions.Count;
+                for (int j = 0; j <= rows; j++)
+                for (int i = 0; i <= columns; i++)
+                {
+                    float u = (float)i / columns, v = (float)j / rows;
+                    positions.Add(point(u,v));
+                    uv.Add(new Vector2(u,v));
+                    if (i == 0 || j == 0) continue;
+                    int d = start + j * (columns + 1) + i, a = d - columns - 2;
+                    int b = reverse ? d - 1 : a + 1, c = reverse ? a + 1 : d - 1;
+                    var list = indices[slot];
+                    list.Add(a); list.Add(b); list.Add(d);
+                    list.Add(a); list.Add(d); list.Add(c);
+                }
+            }
+
+            // Each ring describes height, half-width, front and back extent.
+            public void Shell(int slot, int sides, params (float y, float radius, float front, float back)[] rings)
+            {
+                Patch(slot, sides, rings.Length - 1, (u,v) =>
+                {
+                    var ring = rings[Mathf.RoundToInt(v * (rings.Length - 1))];
+                    float a = (u - .5f) * Mathf.PI * 2;
+                    return new Vector3(ring.radius * Mathf.Sin(a), ring.y,
+                        Mathf.Lerp(ring.back, ring.front, .5f + .5f * Mathf.Cos(a)));
+                });
+            }
+
+            // Clockwise silhouette with a bevel and inset face, measured in metres.
+            public void Plate(int slot, float z, float height, Vector2[] outline, int side = 1)
+            {
+                Vector2 centre = Vector2.zero;
+                foreach (var p in outline) centre += p;
+                centre /= outline.Length;
+                Patch(slot, outline.Length, 3, (u,v) =>
+                {
+                    int index = Mathf.RoundToInt(u * outline.Length) % outline.Length;
+                    var p = Vector2.Lerp(centre, outline[index], v < .2f ? 1 : v < .5f ? .98f : v < .9f ? .87f : .001f);
+                    return new Vector3(side * p.x, p.y, z + height * (v < .2f ? 0 : v < .5f ? .68f : v < .9f ? .96f : 1));
+                }, side * height > 0);
+            }
+
+            public Mesh Build(string name)
+            {
+                var mesh = new Mesh { name = name, subMeshCount = indices.Length };
+                mesh.SetVertices(positions);
+                mesh.SetUVs(0, uv);
+                for (int i = 0; i < indices.Length; i++) mesh.SetTriangles(indices[i], i);
+                mesh.RecalculateNormals();
+                mesh.RecalculateTangents();
+                mesh.RecalculateBounds();
+                mesh.UploadMeshData(true);
+                return mesh;
+            }
         }
 
-        // Fit to the rig in its bind frame. The mocap model can face backwards until its first evaluation.
+        static Material[] Finish(HeroDef def, bool fabric)
+        {
+            var dark = Color.Lerp(def.suit, new Color(.035f, .045f, .065f), .34f);
+            return new[]
+            {
+                Lit("Housing", dark, fabric ? .36f : .58f, fabric ? .04f : .68f, Color.black),
+                Lit("Brushed edge", Color.Lerp(dark, def.trim, .45f), .57f, .76f, Color.black),
+                Lit("Smoked glass", Color.Lerp(new Color(.011f,.017f,.025f), def.glow, .045f), .93f, .44f, Color.black),
+                Lit("Optic", def.glow * .36f, .78f, .15f, def.glow * 1.65f)
+            };
+        }
+
+        static void Attach(Transform anchor, string name, System.Func<Mesh> build, Material[] finish,
+            Vector3 position, Quaternion rotation, Vector3 scale)
+        {
+            if (!s_Meshes.TryGetValue(name, out Mesh mesh) || mesh == null)
+                s_Meshes[name] = mesh = build();
+            var go = new GameObject(name) { layer = anchor.gameObject.layer };
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterials = finish;
+            go.transform.SetPositionAndRotation(position, rotation);
+            go.transform.localScale = scale;
+            go.transform.SetParent(anchor, true);
+        }
+
+        // Fit to the bind frame. The mocap model can face backwards until its first evaluation.
         static void AddHarness(HumanBones bones, Transform model, Transform frame, HeroDef def)
         {
             var left = bones.Get(HumanBodyBones.LeftUpperArm);
             var right = bones.Get(HumanBodyBones.RightUpperArm);
             var torso = bones.Get(HumanBodyBones.UpperChest) ?? bones.Get(HumanBodyBones.Chest);
             if (left == null || right == null || torso == null) return;
-            float scale = model.localScale.x;
-            bool heavy = def.id == HeroId.Aegis;
-            bool runner = def.id == HeroId.Volt;
-            var shell = Lit("Alloy", def.suit * .72f + Color.gray * .13f, .56f, .66f, Color.black);
-            var trim = Lit("Edge", Color.Lerp(def.suit, def.trim, .56f), .64f, .77f, Color.black);
-            var glow = Lit("Flux", def.glow * .55f, .6f, .15f, def.glow * 2.4f);
+            bool heavy = def.id == HeroId.Aegis, runner = def.id == HeroId.Volt;
+            var finish = Finish(def, false);
+            float fit = Mathf.Clamp(Vector3.Distance(left.position, right.position) / .41f,
+                model.localScale.x * .88f, model.localScale.x * 1.25f);
             Vector3 centre = (left.position + right.position) * .5f;
-            void Panel(Material mat, Vector3 offset, Vector3 size, float angle = 0)
+            string pack = def.id + " harness";
+            Attach(torso, pack, () => Harness(pack, heavy, runner), finish, centre, frame.rotation, Vector3.one * fit);
+            for (int i = 0; i < 2; i++)
             {
-                Attach(torso, PrimitiveType.Sphere, mat, centre + frame.rotation * offset * scale,
-                    frame.rotation * Quaternion.Euler(0,0,angle), size * scale);
-            }
-            Panel(shell, new Vector3(0,-.075f,-.093f), new Vector3(.39f,.30f,.13f));
-            for (int sign = -1; sign <= 1; sign += 2)
-            {
-                bool l = sign < 0;
+                var shoulder = i == 0 ? left : right;
                 if (!runner)
-                    Attach(l ? left : right, PrimitiveType.Sphere, trim,
-                        (l ? left : right).position + frame.up * (.018f * scale), frame.rotation,
-                        new Vector3(.19f,.16f,.22f) * (scale * (heavy ? 1.25f : 1)));
-                Panel(trim, new Vector3(.092f*sign,-.056f,-.135f), new Vector3(.22f,.075f,.05f), sign*28);
-                Panel(glow, new Vector3(.089f*sign,-.056f,-.153f), new Vector3(.197f,.024f,.022f), sign*28);
-                if (heavy) Panel(shell, new Vector3(.105f*sign,-.139f,-.145f), new Vector3(.093f,.24f,.12f), sign*8);
-                var elbow = bones.Get(l ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm);
-                var wrist = bones.Get(l ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
+                    Attach(shoulder, "Shoulder guard", Shoulder, finish, shoulder.position, frame.rotation,
+                        Vector3.one * fit * (heavy ? 1.13f : .95f));
+                var elbow = bones.Get(i == 0 ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm);
+                var wrist = bones.Get(i == 0 ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
                 if (elbow == null || wrist == null) continue;
-                Quaternion axis = Quaternion.FromToRotation(Vector3.up, wrist.position - elbow.position);
-                Attach(elbow, PrimitiveType.Sphere, shell, Vector3.Lerp(elbow.position,wrist.position,.59f),
-                    axis, new Vector3(.115f,.25f,.115f) * scale);
-                Attach(elbow, PrimitiveType.Cylinder, glow, Vector3.Lerp(elbow.position,wrist.position,.78f),
-                    axis, new Vector3(.111f,.01f,.111f) * scale);
+                Vector3 forearm = wrist.position - elbow.position;
+                if (forearm.sqrMagnitude < .001f) continue;
+                Attach(elbow, "Bracer", Bracer, finish, elbow.position,
+                    Quaternion.FromToRotation(Vector3.up, forearm),
+                    new Vector3(fit, forearm.magnitude / .28f, fit));
             }
-            Panel(trim, new Vector3(0,-.097f,-.149f), new Vector3(.091f,.125f,.046f));
-            Panel(glow, new Vector3(0,-.097f,-.17f), new Vector3(.05f,runner ? .145f : .07f,.019f));
         }
 
-        static void AddHeadgear(HumanBones bones, Transform model, Transform root, HeroDef def)
+        static Mesh Harness(string name, bool heavy, bool runner)
         {
-            if (def.headgear == Headgear.None) return;
-            if (def.headgear != Headgear.Visor)
+            var s = new Surface();
+            float depth = heavy ? -.169f : -.15f;
+            s.Plate(0, -.065f, depth + .065f, new Vector2[]
             {
-                // full head coverings: hide hair so it doesn't poke through the shell
-                foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+                new(-.09f,.025f), new(.09f,.025f), new(.184f,-.02f), new(.129f,-.175f),
+                new(.044f,-.219f), new(-.044f,-.219f), new(-.129f,-.175f), new(-.184f,-.02f)
+            });
+            for (int side = -1; side <= 1; side += 2)
+            {
+                s.Plate(1, depth + .012f, -.022f, new Vector2[]
                 {
-                    bool hair = false;
-                    foreach (var m in r.sharedMaterials) if (m != null && m.name.ToLowerInvariant().StartsWith("hair")) hair = true;
-                    if (hair) r.enabled = false;
+                    new(.014f,-.063f), new(.143f,.004f), new(.185f,-.003f), new(.153f,-.047f), new(.018f,-.11f)
+                }, side);
+                s.Plate(3, depth - .008f, -.005f, new Vector2[]
+                {
+                    new(.033f,-.077f), new(.14f,-.022f), new(.127f,-.04f), new(.033f,-.088f)
+                }, side);
+                if (heavy)
+                {
+                    s.Plate(0, depth + .055f, -.087f, new Vector2[]
+                    {
+                        new(.065f,-.101f), new(.137f,-.068f), new(.131f,-.201f), new(.085f,-.243f), new(.062f,-.215f)
+                    }, side);
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float y = -.119f - i * .021f;
+                        s.Plate(2, depth - .032f, -.003f, new Vector2[]
+                        {
+                            new(.078f,y), new(.118f,y + .009f), new(.118f,y), new(.078f,y - .009f)
+                        }, side);
+                    }
                 }
             }
-            var head = bones.Get(HumanBodyBones.Head);
-            if (head == null) return;
-            float s = model.localScale.x;
-            Vector3 up = root.up, fwd = root.forward, right = root.right;
-            // MPFB head bone sits roughly at eye level; the skull centre is just above and behind it
-            Vector3 centre = head.position + up * 0.01f * s - fwd * 0.005f * s;
-            var shell = Lit("HeroShell", def.metallic ? def.suit * 1.2f : def.suit, def.metallic ? 0.75f : 0.4f, def.metallic ? 0.9f : 0f, Color.black);
-            var glow = Lit("HeroGlow", def.glow * 0.3f, 0.9f, 0f, def.glow * 2.5f);
-
-            void Part(PrimitiveType type, Material mat, Vector3 pos, Vector3 size) =>
-                Attach(head, type, mat, pos, root.rotation, size * s);
-
-            Vector3 eyes = head.position + fwd * 0.1f * s - up * 0.005f * s;
-            switch (def.headgear)
+            s.Plate(2, depth, -.023f, new Vector2[]
             {
-                case Headgear.Helmet:
-                    Part(PrimitiveType.Sphere, shell, centre, new Vector3(0.235f, 0.28f, 0.27f));
-                    Part(PrimitiveType.Cube, glow, eyes + fwd * 0.03f * s, new Vector3(0.15f, 0.028f, 0.03f));
-                    Part(PrimitiveType.Cube, shell, centre - up * 0.12f * s + fwd * 0.06f * s, new Vector3(0.15f, 0.06f, 0.12f));
-                    break;
-                case Headgear.Mask:
-                    Part(PrimitiveType.Sphere, shell, centre, new Vector3(0.215f, 0.265f, 0.25f));
-                    Part(PrimitiveType.Sphere, glow, eyes + right * 0.04f * s + fwd * 0.02f * s, new Vector3(0.06f, 0.035f, 0.025f));
-                    Part(PrimitiveType.Sphere, glow, eyes - right * 0.04f * s + fwd * 0.02f * s, new Vector3(0.06f, 0.035f, 0.025f));
-                    break;
-                case Headgear.Cowl:
-                    Part(PrimitiveType.Sphere, shell, centre + up * 0.01f * s, new Vector3(0.22f, 0.25f, 0.245f));
-                    Part(PrimitiveType.Cube, glow, eyes + fwd * 0.025f * s, new Vector3(0.14f, 0.025f, 0.025f));
-                    break;
-                case Headgear.Visor:
-                    Part(PrimitiveType.Cube, glow, eyes + fwd * 0.012f * s, new Vector3(0.16f, 0.035f, 0.03f));
-                    Part(PrimitiveType.Cube, shell, centre + up * 0.07f * s, new Vector3(0.19f, 0.06f, 0.22f));
-                    break;
-                case Headgear.Hood:
-                    Part(PrimitiveType.Sphere, shell, centre + up * 0.03f * s - fwd * 0.04f * s, new Vector3(0.27f, 0.31f, 0.3f));
-                    Part(PrimitiveType.Sphere, glow, eyes + right * 0.032f * s + fwd * 0.035f * s, new Vector3(0.022f, 0.014f, 0.01f));
-                    Part(PrimitiveType.Sphere, glow, eyes - right * 0.032f * s + fwd * 0.035f * s, new Vector3(0.022f, 0.014f, 0.01f));
-                    break;
+                new(0,-.032f), new(.043f,-.073f), new(.03f,-.132f), new(0,-.156f), new(-.03f,-.132f), new(-.043f,-.073f)
+            });
+            s.Plate(3, depth - .021f, -.006f, runner ? new Vector2[]
+            {
+                new(.017f,-.047f), new(.006f,-.085f), new(.021f,-.085f), new(-.014f,-.14f), new(-.005f,-.1f), new(-.021f,-.1f)
+            } : new Vector2[] { new(0,-.056f), new(.022f,-.089f), new(0,-.127f), new(-.022f,-.089f) });
+            return s.Build(name);
+        }
+
+        static Mesh Shoulder()
+        {
+            var s = new Surface();
+            s.Shell(0, 24, (-.042f,.08f,.083f,-.083f), (-.03f,.103f,.108f,-.108f), (.03f,.096f,.1f,-.1f),
+                (.066f,.075f,.075f,-.075f), (.081f,.04f,.04f,-.04f), (.083f,.001f,.001f,-.001f));
+            s.Shell(1, 24, (-.031f,.103f,.108f,-.108f), (-.026f,.106f,.11f,-.11f), (-.017f,.103f,.108f,-.108f));
+            return s.Build("Shoulder guard");
+        }
+
+        static Mesh Bracer()
+        {
+            var s = new Surface();
+            s.Shell(0, 24, (.057f,.049f,.052f,-.052f), (.069f,.068f,.068f,-.068f),
+                (.128f,.062f,.062f,-.062f), (.218f,.049f,.049f,-.049f), (.25f,.043f,.043f,-.043f));
+            s.Shell(1, 24, (.194f,.051f,.051f,-.051f), (.2f,.056f,.056f,-.056f),
+                (.228f,.051f,.051f,-.051f), (.234f,.046f,.046f,-.046f));
+            s.Shell(3, 24, (.207f,.056f,.056f,-.056f), (.214f,.055f,.055f,-.055f));
+            return s.Build("Bracer");
+        }
+
+        static void AddHeadgear(HumanBones bones, Transform model, Transform frame, HeroDef def)
+        {
+            var head = bones.Get(HumanBodyBones.Head);
+            if (def.headgear == Headgear.None || head == null) return;
+            if (def.headgear != Headgear.Visor)
+                foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+                    foreach (var m in r.sharedMaterials)
+                        if (m != null && m.name.StartsWith("hair", System.StringComparison.OrdinalIgnoreCase))
+                            r.enabled = false;
+            var neck = bones.Get(HumanBodyBones.Neck);
+            float scale = model.localScale.x;
+            if (neck != null)
+                scale = Mathf.Clamp(Vector3.Distance(neck.position, head.position) / .108f, scale * .94f, scale * 1.2f);
+            bool fabric = def.headgear == Headgear.Hood || def.headgear == Headgear.Mask;
+            Attach(head, def.headgear.ToString(), () => Headpiece(def.headgear), Finish(def, fabric),
+                head.position, frame.rotation, Vector3.one * scale);
+        }
+
+        static Mesh Headpiece(Headgear type)
+        {
+            var s = new Surface();
+            bool helmet = type == Headgear.Helmet, hood = type == Headgear.Hood;
+            bool visor = type == Headgear.Visor, mask = type == Headgear.Mask;
+            if (!visor)
+            {
+                // A tucked jaw and a fuller occiput prevent a round, ball-like silhouette.
+                s.Shell(0, helmet ? 24 : 48,
+                    (-.122f,.003f,.072f,.063f), (-.114f,.052f,.106f,-.011f),
+                    (-.094f,.076f,.123f,-.064f), (-.047f,.101f,.136f,-.112f),
+                    (-.009f,.107f,.141f,-.123f), (.042f,.11f,.126f,-.13f),
+                    (.089f,.099f,.101f,-.119f), (.121f,.078f,.069f,-.096f),
+                    (.141f,.05f,.038f,-.066f), (.149f,.023f,.009f,-.039f), (.151f,.0005f,-.0145f,-.0155f));
+                if (hood)
+                {
+                    s.Shell(0, 48, (-.169f,.145f,.066f,-.137f), (-.143f,.123f,.082f,-.151f),
+                        (-.058f,.116f,.076f,-.147f), (.047f,.124f,.108f,-.147f), (.107f,.102f,.113f,-.117f),
+                        (.146f,.065f,.078f,-.072f), (.17f,.0005f,.001f,0f));
+                }
             }
+            // Wrap the optic around the temples. The centre is lower than the outer corners.
+            float span = visor ? 1.82f : mask ? .86f : 1.16f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                int sign = side;
+                void Lens(int slot, float gap, float width, float thickness, float depth)
+                {
+                    s.Patch(slot, 20, 5, (u,v) =>
+                    {
+                        float a = Mathf.Lerp(gap, width, u);
+                        float taper = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(u * Mathf.PI)), .52f);
+                        float half = thickness * ((helmet || visor) ? .55f + .45f*taper : .1f + .9f*taper);
+                        float y = -.001f + Mathf.Sin(a) * (mask ? .038f : .019f) + (2*v-1)*half;
+                        float z = depth + .005f * Mathf.Sin(v*Mathf.PI);
+                        return new Vector3(sign * Mathf.Sin(a) * (.114f + z), y, Mathf.Cos(a) * (.142f + z));
+                    }, sign < 0);
+                }
+                Lens(1, 0, span, visor ? .036f : .031f, .004f);
+                Lens(2, .004f, span * .985f, visor ? .03f : .026f, .007f);
+                Lens(3, mask ? .1f : .055f, span * (visor ? .8f : .88f), mask ? .015f : .006f, .011f);
+                if (helmet || type == Headgear.Cowl)
+                    s.Plate(1, .094f, .036f, new Vector2[]
+                    {
+                        new(.017f,-.053f), new(.077f,-.025f), new(.071f,-.064f),
+                        new(.037f,-.104f), new(.021f,-.093f)
+                    }, sign);
+            }
+            return s.Build(type.ToString());
         }
     }
 }

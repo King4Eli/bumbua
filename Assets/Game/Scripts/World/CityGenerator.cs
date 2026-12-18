@@ -236,6 +236,8 @@ namespace Bumbua
 
             // submeshes: 0 facade, 1 roof, 2 rooftop concrete, 3 storefront, 4 trim
             var mb = new MeshBuilder(5);
+            // Architectural detail draws from its own sequence so the street layout never shifts.
+            var decor = new System.Random(Mathf.RoundToInt(c.x * 73.1f + c.y * 19.7f));
             var go = new GameObject("Building");
             go.layer = Layers.World;
             go.isStatic = true;
@@ -251,12 +253,11 @@ namespace Bumbua
             if (shops)
             {
                 float sx0 = c.x - w * 0.5f, sx1 = c.x + w * 0.5f, sz0 = c.y - d * 0.5f, sz1 = c.y + d * 0.5f;
-                Vector3 sup = new Vector3(0, ShopH, 0);
-                float su = uShop;
-                su = mb.Wall(3, new Vector3(sx0, 0, sz0), new Vector3(sx1, 0, sz0), sup, su, 12.8f, ShopH);
-                su = mb.Wall(3, new Vector3(sx1, 0, sz0), new Vector3(sx1, 0, sz1), sup, su, 12.8f, ShopH);
-                su = mb.Wall(3, new Vector3(sx1, 0, sz1), new Vector3(sx0, 0, sz1), sup, su, 12.8f, ShopH);
-                mb.Wall(3, new Vector3(sx0, 0, sz1), new Vector3(sx0, 0, sz0), sup, su, 12.8f, ShopH);
+                int bay = Mathf.RoundToInt(uShop / BayW);
+                AddShopFront(mb, new Vector3(sx0, 0, sz0), Vector3.right, baysX, ref bay);
+                AddShopFront(mb, new Vector3(sx1, 0, sz0), Vector3.forward, baysZ, ref bay);
+                AddShopFront(mb, new Vector3(sx1, 0, sz1), Vector3.left, baysX, ref bay);
+                AddShopFront(mb, new Vector3(sx0, 0, sz1), Vector3.back, baysZ, ref bay);
                 // ledge between the shops and the upper floors
                 const float o = 0.28f;
                 mb.Box(4, 4, new Vector3(sx0 - o, ShopH - 0.1f, sz0 - o), new Vector3(sx1 + o, ShopH + 0.3f, sz1 + o), 2f, true);
@@ -285,6 +286,7 @@ namespace Bumbua
                 mb.Box(4, 4, new Vector3(x0, y1, z1 - p), new Vector3(x1, y1 + ph, z1), 2f);
                 mb.Box(4, 4, new Vector3(x0, y1, z0), new Vector3(x0 + p, y1 + ph, z1), 2f);
                 mb.Box(4, 4, new Vector3(x1 - p, y1, z0), new Vector3(x1, y1 + ph, z1), 2f);
+                Articulate(mb, style, x0, x1, z0, z1, y0, y1, decor);
                 var col = go.AddComponent<BoxCollider>();
                 col.center = new Vector3(c.x, (y0 + y1) * 0.5f, c.y);
                 col.size = new Vector3(tierW, y1 - y0, tierD);
@@ -303,6 +305,19 @@ namespace Bumbua
                     }
                     if (height > 120f) // antenna
                         mb.Box(2, 2, new Vector3(c.x - 0.3f, y1, c.y - 0.3f), new Vector3(c.x + 0.3f, y1 + R(12f, 30f), c.y + 0.3f), 2f);
+                    // Timber water tank on legs, a staple of older masonry skylines.
+                    if ((style == 1 || style == 2) && height < 70f && x1 - x0 > 12f && z1 - z0 > 12f && decor.NextDouble() < .55)
+                    {
+                        float r = 1.4f + (float)decor.NextDouble() * .6f;
+                        var tank = new Vector3(x0 + 3.2f + r, y1, (decor.NextDouble() < .5 ? z0 + 3.2f + r : z1 - 3.2f - r));
+                        for (int leg = 0; leg < 4; leg++)
+                        {
+                            var o = Quaternion.Euler(0, 45 + leg * 90, 0) * Vector3.forward * r * .8f;
+                            mb.Box(2, 2, tank + o - new Vector3(.12f, 0, .12f), tank + o + new Vector3(.12f, 2.6f, .12f), 2f);
+                        }
+                        Cylinder(mb, 2, tank + Vector3.up * 2.6f, tank + Vector3.up * 5.4f, r, r * .96f, 12, 2f);
+                        Cylinder(mb, 2, tank + Vector3.up * 5.4f, tank + Vector3.up * 6.5f, r * 1.04f, .08f, 12, 2f);
+                    }
                 }
                 y0 = y1;
                 // next tier setback, snapped to bays
@@ -314,6 +329,106 @@ namespace Bumbua
             go.AddComponent<MeshRenderer>().sharedMaterials = new[] { facade, m_Assets.roofMaterial, m_Assets.rooftopMaterial,
                 m_Assets.storefrontMaterial != null ? m_Assets.storefrontMaterial : facade, m_Assets.trimMaterial != null ? m_Assets.trimMaterial : m_Assets.rooftopMaterial };
             WorldDamage.Register(go, 175f + height * 7f);
+        }
+
+        /// <summary>
+        /// Real relief on a facade tier, aligned with the window atlas (bay edges every BayW, floors every FloorH
+        /// from y0). Masonry gets stone pilasters, corner quoins, sill courses and a layered crown; glass and panel
+        /// towers get slim vertical fins that catch the light the way curtain walls do.
+        /// </summary>
+        void Articulate(MeshBuilder mb, int style, float x0, float x1, float z0, float z1, float y0, float y1, System.Random decor)
+        {
+            bool masonry = style == 1 || style == 2;
+            int floors = Mathf.RoundToInt((y1 - y0) / FloorH);
+            float sill = style == 1 ? .22f : .2f;                 // ProcTextures.Facade winY per style
+            float top = y1 - .45f;                               // underside of the existing cornice
+            var corners = new[] { new Vector3(x0, 0, z0), new Vector3(x1, 0, z0), new Vector3(x1, 0, z1), new Vector3(x0, 0, z1) };
+            void Block(Vector3 a, Vector3 b) => mb.Box(4, 4, Vector3.Min(a, b), Vector3.Max(a, b), 2f, true);
+            for (int side = 0; side < 4; side++)
+            {
+                Vector3 s = corners[side], e = corners[(side + 1) % 4];
+                Vector3 along = (e - s).normalized, outward = Vector3.Cross(Vector3.up, along);
+                int bays = Mathf.RoundToInt(Vector3.Distance(s, e) / BayW);
+                Vector3 At(float x, float y, float depth) => s + along * x + Vector3.up * y + outward * depth;
+                if (masonry)
+                {
+                    // Quoin at the starting corner, wrapping round to the previous side.
+                    Block(At(-.02f, y0, -.02f) - along * .26f, At(.48f, top, .2f));
+                    for (int k = 1; k < bays; k++)
+                        Block(At(k * BayW - .2f, y0, -.02f), At(k * BayW + .2f, top, .14f));
+                    int step = floors > 20 ? 2 : 1;
+                    for (int f = 0; f < floors; f += step)
+                    {
+                        float y = y0 + (f + sill) * FloorH;
+                        Block(At(.48f, y - .1f, -.02f), At(bays * BayW - .48f, y, .1f));
+                    }
+                    // Frieze and projecting crown above the cornice band.
+                    Block(At(-.3f, y1 - 1.1f, -.02f), At(bays * BayW + .3f, y1 - .45f, .08f));
+                    Block(At(-.62f, y1 - .2f, -.02f), At(bays * BayW + .62f, y1 - .06f, .58f));
+                }
+                else
+                {
+                    float fin = style == 0 ? .26f : .16f;
+                    for (int k = 0; k < bays; k++)
+                        Block(At(k * BayW - .05f, y0, -.02f), At(k * BayW + .05f, y1 - .45f, fin));
+                    if (style == 3)
+                        for (int f = 1; f < floors; f++)
+                            Block(At(0, y0 + f * FloorH - .06f, -.02f), At(bays * BayW, y0 + f * FloorH + .06f, .07f));
+                }
+            }
+        }
+
+        // Match the four-bay storefront atlas. Keep all detail in the existing building submeshes.
+        void AddShopFront(MeshBuilder mesh, Vector3 start, Vector3 along, int count, ref int bay)
+        {
+            const float top = 4.8f, transom = top * .72f, doorTop = top * .64f, pane = .06f * BayW;
+            const float left = pane + (BayW - 2 * pane) / 3, right = BayW - left;
+            Vector3 outward = Vector3.Cross(Vector3.up, along);
+            Vector3 origin = start;
+            Vector3 At(float x, float y, float depth) => origin + along * x + Vector3.up * y + outward * depth;
+            void Trim(int slot, float x0, float y0, float z0, float x1, float y1, float z1)
+            {
+                Vector3 a = At(x0, y0, z0), b = At(x1, y1, z1);
+                mesh.Box(slot, slot, Vector3.Min(a,b), Vector3.Max(a,b), 2, true);
+            }
+
+            // Continuous upper fascia, transom cap and shadow gap above the glazing.
+            mesh.Wall(3, At(0,transom,0), At(count*BayW,transom,0), Vector3.up*(top-transom),
+                (bay & 3)*BayW, BayW*4, top);
+            Trim(1, 0, transom-.04f, -.23f, count*BayW, transom+.09f, .14f);
+            for (int i = 0; i < count; i++, bay++)
+            {
+                origin = start + along * (i * BayW);
+                int tile = bay & 3;
+                float u = tile * BayW;
+                // ProcTextures.Storefront (seed 140) has door frames on the first and fourth tiles.
+                bool door = tile == 0 || tile == 3;
+                Trim(4, -pane, layout.curbHeight, -pane, pane, top-.08f, pane);
+                if (door)
+                {
+                    mesh.Wall(3, At(pane,0,0), At(left,0,0), Vector3.up*transom, u+pane, BayW*4, top);
+                    mesh.Wall(3, At(right,0,0), At(BayW-pane,0,0), Vector3.up*transom, u+right, BayW*4, top);
+                    // Recessed shop door with jamb returns, threshold, lintel and vertical pull.
+                    mesh.Wall(3, At(left,0,-.22f), At(right,0,-.22f), Vector3.up*transom, u+left, BayW*4, top);
+                    Trim(4, left, layout.curbHeight, -.23f, right, layout.curbHeight+.045f, .11f);
+                    Trim(1, left, doorTop-.045f, -.23f, right, doorTop+.045f, .08f);
+                    Trim(1, right-.15f, 1.04f, -.22f, right-.115f, 1.72f, -.14f);
+                    // The canopy casts a real shadow onto the windows and pavement.
+                    if (tile == 0)
+                    {
+                        Trim(1, -.05f, 3.27f, 0, BayW+.05f, 3.39f, 1.22f);
+                        Trim(4, -.06f, 3.24f, 1.19f, BayW+.06f, 3.4f, 1.25f);
+                    }
+                }
+                else
+                {
+                    mesh.Wall(3, At(pane,0,0), At(BayW-pane,0,0), Vector3.up*transom, u+pane, BayW*4, top);
+                    Trim(4, pane, layout.curbHeight, -.08f, BayW-pane, .43f, .13f);
+                }
+                float back = door ? -.23f : -.015f;
+                Trim(1, left-.035f, layout.curbHeight, back, left+.035f, transom, .065f);
+                Trim(1, right-.035f, layout.curbHeight, back, right+.035f, transom, .065f);
+            }
         }
 
         void BuildPark(Rect lot, Transform parent)
@@ -540,35 +655,59 @@ namespace Bumbua
 
         Mesh BuildTreeMesh()
         {
+            // One shared mesh. Its private seed keeps the street layout stable when the crown changes.
             var mb = new MeshBuilder(2);
             var rng = new System.Random(1234);
-            Cylinder(mb, 0, Vector3.zero, new Vector3(0, 4.2f, 0), 0.22f, 0.12f, 10, 2f);
-            for (int b = 0; b < 4; b++)
+            float Range(float lo, float hi) => Mathf.Lerp(lo, hi, (float)rng.NextDouble());
+            var fork = new Vector3(.06f, 3.55f, -.04f);
+            var leader = new Vector3(-.22f, 5.94f, .16f);
+            var root = Vector3.up * .38f;
+            Cylinder(mb, 0, Vector3.zero, root, .32f, .21f, 10, 2f);
+            Cylinder(mb, 0, root - Vector3.up * .02f, fork, .21f, .145f, 10, 2f);
+            Cylinder(mb, 0, fork - Vector3.up * .05f, leader, .15f, .045f, 7, 2f);
+
+            const float goldenAngle = 137.508f;
+            void Crown(Vector3 centre, float radius, int count)
             {
-                float ang = b * 90f + (float)rng.NextDouble() * 40f;
-                Vector3 dir = Quaternion.Euler(-40f, ang, 0) * Vector3.forward;
-                Cylinder(mb, 0, new Vector3(0, 3.2f, 0), new Vector3(0, 3.2f, 0) + dir * 1.8f, 0.09f, 0.04f, 6, 2f);
+                float phase = Range(0, 360);
+                for (int i = 0; i < count; i++)
+                {
+                    // Stagger leaves around each branch tip, including above for aerial views.
+                    float y = 1f - (2f * i + 1f) / count;
+                    float azimuth = phase + i * goldenAngle;
+                    var radial = Quaternion.Euler(0, azimuth, 0) * Vector3.forward;
+                    var normal = radial * Mathf.Sqrt(1 - y * y) + Vector3.up * y;
+                    Vector3 c = centre + normal * (radius * Range(.44f, .87f));
+                    var q = Quaternion.LookRotation(-normal) * Quaternion.Euler(Range(-30, 30), Range(-30, 30), Range(0, 360));
+                    float size = radius * Range(.58f, .89f);
+                    Vector3 r = q * Vector3.right * size, u = q * Vector3.up * size;
+                    // Blend normals between the local clump and the whole crown for softer lighting.
+                    Vector3 n = (normal + (c - fork).normalized * .8f).normalized;
+                    int k = mb.VertexCount;
+                    mb.AddRaw(1, c - r - u, n, Vector2.zero);
+                    mb.AddRaw(1, c + r - u, n, Vector2.right);
+                    mb.AddRaw(1, c + r + u, n, Vector2.one);
+                    mb.AddRaw(1, c - r + u, n, Vector2.up);
+                    mb.Tri(1, k, k + 3, k + 2);
+                    mb.Tri(1, k, k + 2, k + 1);
+                }
             }
-            // leaf cards in an ellipsoid canopy (double sided material)
-            for (int i = 0; i < 180; i++)
+
+            for (int i = 0; i < 5; i++)
             {
-                // points biased towards the shell of an ellipsoid canopy, plus a few lower clumps
-                Vector3 dir = new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f).normalized;
-                float rad = Mathf.Pow((float)rng.NextDouble(), 0.4f);
-                Vector3 c = new Vector3(dir.x * 2.3f, 4.9f + dir.y * 1.6f, dir.z * 2.3f) * 1f;
-                c = new Vector3(c.x * rad, 4.9f + (c.y - 4.9f) * rad, c.z * rad);
-                Quaternion q = Quaternion.Euler((float)rng.NextDouble() * 360f, (float)rng.NextDouble() * 360f, 0);
-                float s = 0.38f + (float)rng.NextDouble() * 0.36f;
-                Vector3 r = q * Vector3.right * s, u = q * Vector3.up * s;
-                Vector3 n = (c - new Vector3(0, 4.4f, 0)).normalized; // spherical normals = soft canopy shading
-                int k = mb.VertexCount;
-                mb.AddRaw(1, c - r - u, n, new Vector2(0, 0));
-                mb.AddRaw(1, c + r - u, n, new Vector2(1, 0));
-                mb.AddRaw(1, c + r + u, n, new Vector2(1, 1));
-                mb.AddRaw(1, c - r + u, n, new Vector2(0, 1));
-                mb.Tri(1, k, k + 3, k + 2);
-                mb.Tri(1, k, k + 2, k + 1);
+                float t = i / 4f;
+                Vector3 side = Quaternion.Euler(0, i * goldenAngle + Range(-12, 12), 0) * Vector3.forward;
+                Vector3 start = Vector3.Lerp(root, fork, .8f + .2f * t);
+                Vector3 elbow = start + side * Range(.54f, .8f) + Vector3.up * Range(.6f, .94f);
+                Vector3 tip = side * (Range(1.42f, 1.72f) - .34f * t) + Vector3.up * (4.54f + t);
+                Vector3 twig = elbow + Quaternion.Euler(0, 58, 0) * side * .82f + Vector3.up * .83f;
+                Cylinder(mb, 0, start, elbow, .102f, .071f, 5, 2f);
+                Cylinder(mb, 0, elbow - (tip - elbow).normalized * .035f, tip, .073f, .026f, 4, 2f);
+                Cylinder(mb, 0, elbow, twig, .048f, .018f, 4, 2f);
+                Crown(tip, Range(.89f, 1.06f), 12);
+                Crown(twig, .72f, 8);
             }
+            Crown(leader, 1.16f, 20);
             return mb.Build("Tree");
         }
     }

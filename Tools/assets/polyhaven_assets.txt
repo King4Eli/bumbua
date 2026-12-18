@@ -1,0 +1,30 @@
+# Poly Haven CC0 assets used by the downtown benchmark block. kind id resolution
+# Architecture (Hidden Alley collection)
+model modular_urban_apartments_facade 2k
+model modular_factory_facade 2k
+model modular_fire_escape 1k
+model modular_metal_gutter 1k
+model rollershutter_door 1k
+model exterior_aircon_unit 1k
+model modular_airduct_rectangular_01 1k
+model security_camera_01 1k
+model industrial_wall_lamp 1k
+# Street furniture and utilities
+model street_lamp_01 1k
+model street_lamp_02 1k
+model fire_hydrant 1k
+model water_manhole_cover 1k
+model metal_trash_can 1k
+model trashbag 1k
+model modular_street_seating 1k
+model utility_box_01 1k
+model power_box_01 1k
+model planter_box_01 1k
+model concrete_road_barrier 1k
+# Planting
+model shrub_02 1k
+model shrub_04 1k
+# Ground surfaces
+texture asphalt_02 2k
+texture brushed_concrete 2k
+texture brick_pavement_02 2k

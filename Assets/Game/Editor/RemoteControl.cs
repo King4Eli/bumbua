@@ -42,6 +42,11 @@ namespace Bumbua.EditorTools
             {
                 case "refresh": AssetDatabase.Refresh(); break;
                 case "pose": CheckPlayerPose.Run(); break;
+                case "thirdparty":
+                    if (EditorApplication.isPlaying) { EditorApplication.isPlaying = false; File.WriteAllText(CmdFile, cmd); break; }
+                    try { ThirdPartyImport.Run(); File.WriteAllText(Path.Combine(Temp, "bumbua_setup_done.txt"), "thirdparty ok"); }
+                    catch (System.Exception e) { Debug.LogException(e); File.WriteAllText(Path.Combine(Temp, "bumbua_setup_done.txt"), "error: " + e.Message); }
+                    break;
                 case "citycheck": CheckOpenCity.Run(); break;
                 case "setup":
                     if (EditorApplication.isPlaying) { EditorApplication.isPlaying = false; File.WriteAllText(CmdFile, cmd); break; }
@@ -53,6 +58,10 @@ namespace Bumbua.EditorTools
                     if (EditorApplication.isPlaying) { EditorApplication.isPlaying = false; File.WriteAllText(CmdFile, cmd); break; }
                     try { ProjectSetup.ImportCharacters(); File.WriteAllText(Path.Combine(Temp, "bumbua_setup_done.txt"), "characters ok"); }
                     catch (System.Exception e) { Debug.LogException(e); File.WriteAllText(Path.Combine(Temp, "bumbua_setup_done.txt"), "error: " + e.Message); }
+                    break;
+                case "benchmark":
+                    File.WriteAllText(Path.Combine(Temp, "bumbua_benchmark.txt"), "1");
+                    File.WriteAllText(CmdFile, "shots");
                     break;
                 case "heroes":
                     File.WriteAllText(Path.Combine(Temp, "bumbua_heroes.txt"), "1");

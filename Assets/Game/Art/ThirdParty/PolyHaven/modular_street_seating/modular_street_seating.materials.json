@@ -1,0 +1,62 @@
+{
+ "asset": "modular_street_seating",
+ "source": "https://polyhaven.com/a/modular_street_seating",
+ "license": "CC0 1.0",
+ "materials": [
+  {
+   "name": "modular_street_seating_armrests",
+   "albedo": "modular_street_seating_armrests_diff_1k.jpg",
+   "normal": "modular_street_seating_armrests_nor_gl_1k.jpg",
+   "arm": "modular_street_seating_armrests_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "modular_street_seating_armrests.001",
+   "albedo": "modular_street_seating_armrests_diff_1k.jpg",
+   "normal": "modular_street_seating_armrests_nor_gl_1k.jpg",
+   "arm": "modular_street_seating_armrests_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "modular_street_seating_connectors",
+   "albedo": "modular_street_seating_connectors_diff_1k.jpg",
+   "normal": "modular_street_seating_connectors_nor_gl_1k.jpg",
+   "arm": "modular_street_seating_connectors_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "modular_street_seating_supports",
+   "albedo": "modular_street_seating_supports_diff_1k.jpg",
+   "normal": "modular_street_seating_supports_nor_gl_1k.jpg",
+   "arm": "modular_street_seating_supports_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "modular_street_seating_timber",
+   "albedo": "modular_street_seating_timber_diff_1k.jpg",
+   "normal": "modular_street_seating_timber_nor_gl_1k.jpg",
+   "arm": "modular_street_seating_timber_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  }
+ ]
+}

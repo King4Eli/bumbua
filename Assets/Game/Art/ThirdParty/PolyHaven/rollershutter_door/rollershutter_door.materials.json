@@ -1,0 +1,29 @@
+{
+ "asset": "rollershutter_door",
+ "source": "https://polyhaven.com/a/rollershutter_door",
+ "license": "CC0 1.0",
+ "materials": [
+  {
+   "name": "rollershutter_door",
+   "albedo": "rollershutter_door_diff_1k.jpg",
+   "normal": "rollershutter_door_nor_gl_1k.jpg",
+   "arm": "rollershutter_door_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "rollershutter_door_graffiti",
+   "albedo": "rollershutter_door_graffiti_diff_1k.jpg",
+   "normal": "rollershutter_door_nor_gl_1k.jpg",
+   "arm": "rollershutter_door_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  }
+ ]
+}

@@ -185,6 +185,17 @@ namespace Bumbua
                 return;
             }
 
+            // Visual benchmark: the spawn block is assembled from scanned CC0 modular kits when imported.
+            if (bx == layout.Middle && bz == layout.Middle && BenchmarkBlock.Ready(m_Assets))
+            {
+                layout.isPark[bx, bz] = false;
+                if (m_Assets.pbrSidewalk != null)
+                    slabGo.GetComponent<MeshRenderer>().sharedMaterials = new[] { m_Assets.pbrSidewalk, m_Assets.pbrSidewalk };
+                int modules = BenchmarkBlock.Build(m_Assets, r, layout.sidewalkWidth, layout.curbHeight, blockRoot, lampHeads);
+                Debug.Log($"[Benchmark] block {bx},{bz}: {modules} modules");
+                return;
+            }
+
             BuildLamps(r, blockRoot);
             BuildFurniture(r, blockRoot);
             if (!park && R() < 0.5f) BuildStreetTrees(r, blockRoot);

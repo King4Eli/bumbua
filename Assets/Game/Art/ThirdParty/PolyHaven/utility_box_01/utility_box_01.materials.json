@@ -1,0 +1,18 @@
+{
+ "asset": "utility_box_01",
+ "source": "https://polyhaven.com/a/utility_box_01",
+ "license": "CC0 1.0",
+ "materials": [
+  {
+   "name": "utility_box_01",
+   "albedo": "utility_box_01_diff_1k.jpg",
+   "normal": "utility_box_01_nor_gl_1k.jpg",
+   "arm": "utility_box_01_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  }
+ ]
+}

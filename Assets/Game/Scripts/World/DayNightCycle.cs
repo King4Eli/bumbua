@@ -55,6 +55,9 @@ namespace Bumbua
             // cascade shadows can't at this resolution.
             hd.useContactShadow.useOverride = true;
             hd.useContactShadow.@override = shadows;
+            // Large flat facades at a low sun angle need more bias than the defaults (0.75 / 0.5) to avoid acne.
+            hd.normalBias = 1.4f;
+            hd.slopeBias = .9f;
             return light;
         }
 

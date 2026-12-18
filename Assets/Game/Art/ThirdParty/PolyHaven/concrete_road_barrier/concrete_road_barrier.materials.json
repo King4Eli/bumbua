@@ -1,0 +1,18 @@
+{
+ "asset": "concrete_road_barrier",
+ "source": "https://polyhaven.com/a/concrete_road_barrier",
+ "license": "CC0 1.0",
+ "materials": [
+  {
+   "name": "concrete_road_barrier",
+   "albedo": "concrete_road_barrier_diff_1k.jpg",
+   "normal": "concrete_road_barrier_nor_gl_1k.jpg",
+   "arm": "concrete_road_barrier_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  }
+ ]
+}

@@ -9,6 +9,20 @@ namespace Bumbua
     /// </summary>
     public class GameAssets : ScriptableObject
     {
+        [Header("Third-party CC0 assets (Tools > AlterHero > Import Third-Party Assets)")]
+        [Tooltip("Converted Poly Haven models, one FBX per asset; children are modules with LODGroups.")]
+        public GameObject[] thirdPartyModels;
+        [Tooltip("Scanned PBR ground surfaces: asphalt, sidewalk concrete, brick paving.")]
+        public Material pbrAsphalt, pbrSidewalk, pbrPaving;
+
+        /// <summary>A converted third-party model by asset id, or null when it has not been imported.</summary>
+        public GameObject ThirdParty(string id)
+        {
+            if (thirdPartyModels != null)
+                foreach (var m in thirdPartyModels) if (m != null && m.name == id) return m;
+            return null;
+        }
+
         [Header("Characters & vehicles")]
         public GameObject playerPrefab;
         public GameObject[] pedestrianPrefabs;

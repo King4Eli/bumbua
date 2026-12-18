@@ -1,0 +1,40 @@
+{
+ "asset": "modular_fire_escape",
+ "source": "https://polyhaven.com/a/modular_fire_escape",
+ "license": "CC0 1.0",
+ "materials": [
+  {
+   "name": "modular_fire_escape_01",
+   "albedo": "modular_fire_escape_01_diff_1k.jpg",
+   "normal": "modular_fire_escape_01_nor_gl_1k.jpg",
+   "arm": "modular_fire_escape_01_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "modular_fire_escape_01.001",
+   "albedo": "modular_fire_escape_01_diff_1k.jpg",
+   "normal": "modular_fire_escape_01_nor_gl_1k.jpg",
+   "arm": "modular_fire_escape_01_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "modular_fire_escape_02",
+   "albedo": "modular_fire_escape_02_diff_1k.jpg",
+   "normal": "modular_fire_escape_02_nor_gl_1k.jpg",
+   "arm": "modular_fire_escape_02_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  }
+ ]
+}

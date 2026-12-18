@@ -1,0 +1,29 @@
+{
+ "asset": "security_camera_01",
+ "source": "https://polyhaven.com/a/security_camera_01",
+ "license": "CC0 1.0",
+ "materials": [
+  {
+   "name": "security_camera_01",
+   "albedo": "security_camera_01_diff_1k.jpg",
+   "normal": "security_camera_01_nor_gl_1k.jpg",
+   "arm": "security_camera_01_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "security_camera_01_glass",
+   "albedo": "security_camera_01_diff_1k.jpg",
+   "normal": "security_camera_01_nor_gl_1k.jpg",
+   "arm": "security_camera_01_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "transparent"
+  }
+ ]
+}

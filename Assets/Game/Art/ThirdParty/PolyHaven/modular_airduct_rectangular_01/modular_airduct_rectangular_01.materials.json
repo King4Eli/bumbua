@@ -1,0 +1,29 @@
+{
+ "asset": "modular_airduct_rectangular_01",
+ "source": "https://polyhaven.com/a/modular_airduct_rectangular_01",
+ "license": "CC0 1.0",
+ "materials": [
+  {
+   "name": "modular_airduct_rectangular_01_parts01",
+   "albedo": "modular_airduct_rectangular_01_parts01_diff_1k.jpg",
+   "normal": "modular_airduct_rectangular_01_parts01_nor_gl_1k.jpg",
+   "arm": "modular_airduct_rectangular_01_parts01_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "modular_airduct_rectangular_01_parts02",
+   "albedo": "modular_airduct_rectangular_01_parts02_diff_1k.jpg",
+   "normal": "modular_airduct_rectangular_01_parts02_nor_gl_1k.jpg",
+   "arm": "modular_airduct_rectangular_01_parts02_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  }
+ ]
+}

@@ -1,45 +1,54 @@
 {
   "name": "Ped_Kenji",
-  "materials": {
-    "skin__young_asian_male": {
+  "materials": [
+    {
+      "name": "skin__young_asian_male",
       "kind": "skin",
       "albedo": "Textures/young_asian_male/young_lightskinned_male_diffuse3.png",
       "normal": "Textures/young_asian_male/Aksel_Skin_NRM.png"
     },
-    "clothes__cortu_cargo_pants": {
+    {
+      "name": "clothes__cortu_cargo_pants",
       "kind": "clothes",
       "albedo": "Textures/cortu_cargo_pants/cargo_pants_diff.png",
       "normal": "Textures/cortu_cargo_pants/cargo_pants_norm.png"
     },
-    "eyebrows__eyebrow007": {
+    {
+      "name": "eyebrows__eyebrow007",
       "kind": "eyebrows",
       "albedo": "Textures/eyebrow007/eyebrow007.png",
       "bumpTexture": "Textures/eyebrow007/eyebrow007.png"
     },
-    "eyelashes__eyelashes02": {
+    {
+      "name": "eyelashes__eyelashes02",
       "kind": "eyelashes",
       "albedo": "Textures/eyelashes02/eyelashes02.png"
     },
-    "eyes__eyes_brown": {
+    {
+      "name": "eyes__eyes_brown",
       "kind": "eyes",
       "albedo": "Textures/eyes_brown/brown_eye.png"
     },
-    "clothes__namuhekam_male_polo_shirt": {
+    {
+      "name": "clothes__namuhekam_male_polo_shirt",
       "kind": "clothes",
       "albedo": "Textures/namuhekam_male_polo_shirt/Polo_Base_Color.png"
     },
-    "clothes__shoes05": {
+    {
+      "name": "clothes__shoes05",
       "kind": "clothes",
       "albedo": "Textures/shoes05/shoes05_diffuse.png"
     },
-    "hair__short03": {
+    {
+      "name": "hair__short03",
       "kind": "hair",
       "albedo": "Textures/short03/short03_diffuse.png"
     },
-    "teeth__teeth_base": {
+    {
+      "name": "teeth__teeth_base",
       "kind": "teeth",
       "albedo": "Textures/teeth_base/teeth.png"
     }
-  },
+  ],
   "gender": 1.0
 }

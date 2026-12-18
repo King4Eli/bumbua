@@ -1,42 +1,50 @@
 {
   "name": "Ped_DeShawn",
-  "materials": {
-    "skin__mindfront_skin_male_african_middleage": {
+  "materials": [
+    {
+      "name": "skin__mindfront_skin_male_african_middleage",
       "kind": "skin",
       "albedo": "Textures/mindfront_skin_male_african_middleage/skin_male_african_middleage.png",
       "normal": "Textures/mindfront_skin_male_african_middleage/skin_male_african_middleage_NRM.png",
       "specular": "Textures/mindfront_skin_male_african_middleage/skin_male_african_middleage_SPEC.png"
     },
-    "eyelashes__eyelashes02": {
+    {
+      "name": "eyelashes__eyelashes02",
       "kind": "eyelashes",
       "albedo": "Textures/eyelashes02/eyelashes02.png"
     },
-    "eyes__eyes_brown": {
+    {
+      "name": "eyes__eyes_brown",
       "kind": "eyes",
       "albedo": "Textures/eyes_brown/brown_eye.png"
     },
-    "clothes__male_casualsuit04": {
+    {
+      "name": "clothes__male_casualsuit04",
       "kind": "clothes",
       "albedo": "Textures/male_casualsuit04/male_casualsuit04_diffuse.png",
       "normal": "Textures/male_casualsuit04/male_casualsuit04_normal.png",
       "ao": "Textures/male_casualsuit04/male_casualsuit04_ao.png"
     },
-    "eyebrows__mindfront_eyebrows_07": {
+    {
+      "name": "eyebrows__mindfront_eyebrows_07",
       "kind": "eyebrows"
     },
-    "clothes__shoes01": {
+    {
+      "name": "clothes__shoes01",
       "kind": "clothes",
       "albedo": "Textures/shoes01/shoes01_diffuse.png",
       "normal": "Textures/shoes01/shoes01_normal.png"
     },
-    "hair__short04": {
+    {
+      "name": "hair__short04",
       "kind": "hair",
       "albedo": "Textures/short04/short04_diffuse.png"
     },
-    "teeth__teeth_base": {
+    {
+      "name": "teeth__teeth_base",
       "kind": "teeth",
       "albedo": "Textures/teeth_base/teeth.png"
     }
-  },
+  ],
   "gender": 1.0
 }

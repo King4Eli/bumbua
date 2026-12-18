@@ -1,0 +1,231 @@
+using UnityEngine;
+
+namespace Bumbua
+{
+    /// <summary>
+    /// Rig-agnostic procedural locomotion for humanoid characters (idle / walk / run / air / seated).
+    /// Every rotation is authored in *character space* (X = right, Y = up, Z = forward) and converted
+    /// to each bone's local frame using its bind pose, so it works with any humanoid skeleton
+    /// (MPFB game_engine, Mixamo, UE mannequin...) without per-rig tuning.
+    /// </summary>
+    [DefaultExecutionOrder(100)]
+    public class ProceduralHumanAnimator : MonoBehaviour
+    {
+        [Tooltip("Planar speed in m/s, written by the controller.")] public float speed;
+        public bool grounded = true;
+        public bool seated;
+        public float turnRate; // deg/s, for leaning into turns
+
+        [Header("Style")] public float armHang = 14f;
+        public float walkCycleLength = 1.55f; // metres per full stride cycle
+        public float runCycleLength = 2.7f;
+
+        Animator m_Animator;
+        HumanBones m_Bones;
+        Transform m_Root;
+
+        class Bone
+        {
+            public Transform t;
+            public Quaternion bindLocal;
+            public Quaternion bindRootRel;
+            public Vector3 dir; // direction to child in root space (bind)
+            public bool thumb;
+        }
+
+        Bone hips, spine, chest, upperChest, neck, head;
+        Bone lUpperArm, lLowerArm, lHand, rUpperArm, rLowerArm, rHand;
+        Bone lUpperLeg, lLowerLeg, lFoot, rUpperLeg, rLowerLeg, rFoot;
+        Bone[] lFingers, rFingers;
+        Vector3 hipsBindRootPos;
+        Quaternion lArmRest, rArmRest;
+        float m_Phase, m_Speed, m_Air, m_Seat, m_Time, m_Lean;
+        bool m_Ready;
+
+        public float HipsHeight => hipsBindRootPos.y;
+
+        void Awake() => Init();
+
+        public void Init()
+        {
+            if (m_Ready) return;
+            m_Animator = GetComponentInChildren<Animator>();
+            m_Bones = new HumanBones(gameObject);
+            if (!m_Bones.Valid) { enabled = false; return; }
+            if (m_Animator != null) m_Animator.enabled = false; // we drive the skeleton ourselves
+            m_Root = transform;
+
+            hips = Get(HumanBodyBones.Hips, HumanBodyBones.Spine);
+            spine = Get(HumanBodyBones.Spine, HumanBodyBones.Chest);
+            chest = Get(HumanBodyBones.Chest, HumanBodyBones.Neck);
+            upperChest = Get(HumanBodyBones.UpperChest, HumanBodyBones.Neck);
+            neck = Get(HumanBodyBones.Neck, HumanBodyBones.Head);
+            head = Get(HumanBodyBones.Head, HumanBodyBones.LastBone);
+            lUpperArm = Get(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm);
+            lLowerArm = Get(HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand);
+            lHand = Get(HumanBodyBones.LeftHand, HumanBodyBones.LeftMiddleProximal);
+            rUpperArm = Get(HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm);
+            rLowerArm = Get(HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand);
+            rHand = Get(HumanBodyBones.RightHand, HumanBodyBones.RightMiddleProximal);
+            lUpperLeg = Get(HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg);
+            lLowerLeg = Get(HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot);
+            lFoot = Get(HumanBodyBones.LeftFoot, HumanBodyBones.LeftToes);
+            rUpperLeg = Get(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg);
+            rLowerLeg = Get(HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot);
+            rFoot = Get(HumanBodyBones.RightFoot, HumanBodyBones.RightToes);
+            lFingers = Fingers(true);
+            rFingers = Fingers(false);
+
+            if (hips != null) hipsBindRootPos = m_Root.InverseTransformPoint(hips.t.position);
+
+            // Rotation that brings the bind-pose arm (T or A pose) down to a relaxed hang.
+            lArmRest = ArmRest(lUpperArm, -1);
+            rArmRest = ArmRest(rUpperArm, 1);
+            m_Phase = Random.value * Mathf.PI * 2;
+            m_Ready = true;
+        }
+
+        Bone Get(HumanBodyBones b, HumanBodyBones child)
+        {
+            var t = m_Bones.Get(b);
+            if (t == null) return null;
+            var bone = new Bone { t = t, bindLocal = t.localRotation, bindRootRel = Quaternion.Inverse(m_Root.rotation) * t.rotation };
+            Transform c = m_Bones.Get(child);
+            if (c == null && t.childCount > 0) c = t.GetChild(0);
+            bone.dir = c != null ? m_Root.InverseTransformDirection(c.position - t.position).normalized : Vector3.up;
+            return bone;
+        }
+
+        Bone[] Fingers(bool left)
+        {
+            var list = new System.Collections.Generic.List<Bone>();
+            int start = left ? (int)HumanBodyBones.LeftIndexProximal : (int)HumanBodyBones.RightIndexProximal;
+            int thumbStart = left ? (int)HumanBodyBones.LeftThumbProximal : (int)HumanBodyBones.RightThumbProximal;
+            for (int i = 0; i < 12; i++)
+            {
+                var b = Get((HumanBodyBones)(start + i), HumanBodyBones.LastBone);
+                if (b != null) list.Add(b);
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                var b = Get((HumanBodyBones)(thumbStart + i), HumanBodyBones.LastBone);
+                if (b != null) { b.thumb = true; list.Add(b); }
+            }
+            return list.ToArray();
+        }
+
+        Quaternion ArmRest(Bone upper, float side)
+        {
+            if (upper == null) return Quaternion.identity;
+            Vector3 cur = upper.dir;
+            Vector3 target = new Vector3(side * Mathf.Sin(armHang * Mathf.Deg2Rad), -Mathf.Cos(armHang * Mathf.Deg2Rad), 0.05f).normalized;
+            return Quaternion.FromToRotation(cur, target);
+        }
+
+        // Apply a character-space rotation delta to a bone (relative to its bind pose).
+        void Set(Bone b, Quaternion delta)
+        {
+            if (b == null) return;
+            b.t.localRotation = b.bindLocal * (Quaternion.Inverse(b.bindRootRel) * delta * b.bindRootRel);
+        }
+
+        // Rotation that swings a limb whose bind direction is 'dir' towards character-forward by 'deg'.
+        static Quaternion Flex(Vector3 dir, float deg)
+        {
+            Vector3 axis = Vector3.Cross(dir, Vector3.forward);
+            if (axis.sqrMagnitude < 1e-4f) axis = Vector3.right;
+            return Quaternion.AngleAxis(deg, axis.normalized);
+        }
+
+        void LateUpdate()
+        {
+            if (!m_Ready) return;
+            float dt = Time.deltaTime;
+            m_Time += dt;
+            m_Speed = Mathf.Lerp(m_Speed, seated ? 0 : speed, 1 - Mathf.Exp(-dt * 8f));
+            m_Air = Mathf.MoveTowards(m_Air, grounded || seated ? 0 : 1, dt * 5f);
+            m_Seat = Mathf.MoveTowards(m_Seat, seated ? 1 : 0, dt * 4f);
+            m_Lean = Mathf.Lerp(m_Lean, Mathf.Clamp(turnRate * m_Speed * 0.01f, -12f, 12f), 1 - Mathf.Exp(-dt * 6f));
+
+            float walk = Mathf.Clamp01(m_Speed / 1.2f);
+            float run = Mathf.Clamp01((m_Speed - 2.0f) / 3.0f);
+            float cycle = Mathf.Lerp(walkCycleLength, runCycleLength, run);
+            m_Phase += m_Speed / cycle * Mathf.PI * 2f * dt;
+            float s = Mathf.Sin(m_Phase), c = Mathf.Cos(m_Phase);
+            float breathe = Mathf.Sin(m_Time * 1.6f);
+            float ground = 1 - m_Seat;
+
+            // ---- legs ----
+            float thighAmp = Mathf.Lerp(24f, 42f, run) * walk;
+            float kneeBase = Mathf.Lerp(4f, 14f, run) * walk + 3f;
+            float kneeAmp = Mathf.Lerp(42f, 95f, run) * walk;
+            float lThigh = s * thighAmp, rThigh = -s * thighAmp;               // + = forward
+            float lKnee = kneeBase + kneeAmp * Mathf.Pow(Mathf.Max(0, c), 1.5f);
+            float rKnee = kneeBase + kneeAmp * Mathf.Pow(Mathf.Max(0, -c), 1.5f);
+            // airborne: tuck legs
+            lThigh = Mathf.Lerp(lThigh, 25f, m_Air); rThigh = Mathf.Lerp(rThigh, 10f, m_Air);
+            lKnee = Mathf.Lerp(lKnee, 45f, m_Air); rKnee = Mathf.Lerp(rKnee, 30f, m_Air);
+            // seated
+            lThigh = Mathf.Lerp(lThigh, 82f, m_Seat); rThigh = Mathf.Lerp(rThigh, 82f, m_Seat);
+            lKnee = Mathf.Lerp(lKnee, 78f, m_Seat); rKnee = Mathf.Lerp(rKnee, 72f, m_Seat);
+
+            if (lUpperLeg != null) Set(lUpperLeg, Flex(lUpperLeg.dir, lThigh));
+            if (rUpperLeg != null) Set(rUpperLeg, Flex(rUpperLeg.dir, rThigh));
+            if (lLowerLeg != null) Set(lLowerLeg, Flex(lLowerLeg.dir, -lKnee));
+            if (rLowerLeg != null) Set(rLowerLeg, Flex(rLowerLeg.dir, -rKnee));
+            // keep feet roughly parallel to the ground (rotate about character right axis)
+            float lFootA = (lThigh - lKnee) * 0.85f, rFootA = (rThigh - rKnee) * 0.85f;
+            if (lFoot != null) Set(lFoot, Quaternion.AngleAxis(lFootA, Vector3.right));
+            if (rFoot != null) Set(rFoot, Quaternion.AngleAxis(rFootA, Vector3.right));
+
+            // ---- hips / spine ----
+            if (hips != null)
+            {
+                float bob = (Mathf.Cos(2 * m_Phase) - 1f) * Mathf.Lerp(0.018f, 0.045f, run) * walk;
+                float idleSway = Mathf.Sin(m_Time * 0.7f) * 0.008f * (1 - walk) * ground;
+                Vector3 p = hipsBindRootPos + new Vector3(idleSway, bob - 0.02f * run, 0);
+                hips.t.position = m_Root.TransformPoint(p);
+                Quaternion hipRot = Quaternion.AngleAxis(-s * 7f * walk * ground, Vector3.up) * Quaternion.AngleAxis(m_Lean, Vector3.forward);
+                Set(hips, hipRot);
+            }
+            float lean = Mathf.Lerp(2f, 13f, run) * walk * ground + m_Air * 6f - m_Seat * 8f;
+            Quaternion spineQ = Quaternion.AngleAxis(lean * 0.5f + breathe * 0.6f, Vector3.right) * Quaternion.AngleAxis(s * 9f * walk * ground, Vector3.up);
+            Set(spine, spineQ);
+            Set(chest, Quaternion.AngleAxis(lean * 0.35f + breathe * 0.8f, Vector3.right) * Quaternion.AngleAxis(s * 4f * walk * ground, Vector3.up));
+            Set(upperChest, Quaternion.AngleAxis(breathe * 0.5f, Vector3.right));
+            Set(neck, Quaternion.AngleAxis(-lean * 0.4f, Vector3.right));
+            Set(head, Quaternion.AngleAxis(-lean * 0.35f + Mathf.Sin(m_Time * 0.37f) * 2f * (1 - walk), Vector3.right) *
+                      Quaternion.AngleAxis(Mathf.Sin(m_Time * 0.23f) * 6f * (1 - walk) * ground, Vector3.up));
+
+            // ---- arms ----
+            float armAmp = Mathf.Lerp(20f, 55f, run) * walk;
+            float lSwing = -s * armAmp, rSwing = s * armAmp; // + = forward
+            float elbow = Mathf.Lerp(12f, 85f, run) * walk + 8f + breathe * 1.5f;
+            // seated: hands on the steering wheel
+            lSwing = Mathf.Lerp(lSwing, 48f, m_Seat); rSwing = Mathf.Lerp(rSwing, 48f, m_Seat);
+            float lElbow = Mathf.Lerp(elbow + Mathf.Max(0, lSwing) * 0.4f, 50f, m_Seat);
+            float rElbow = Mathf.Lerp(elbow + Mathf.Max(0, rSwing) * 0.4f, 50f, m_Seat);
+            float armOut = m_Air * 25f;
+            if (lUpperArm != null)
+                Set(lUpperArm, Quaternion.AngleAxis(-lSwing, Vector3.right) * Quaternion.AngleAxis(-armOut, Vector3.forward) * lArmRest);
+            if (rUpperArm != null)
+                Set(rUpperArm, Quaternion.AngleAxis(-rSwing, Vector3.right) * Quaternion.AngleAxis(armOut, Vector3.forward) * rArmRest);
+            if (lLowerArm != null) Set(lLowerArm, Flex(lLowerArm.dir, lElbow));
+            if (rLowerArm != null) Set(rLowerArm, Flex(rLowerArm.dir, rElbow));
+
+            // relaxed finger curl
+            CurlFingers(lFingers, -1, Mathf.Lerp(18f, 55f, Mathf.Max(run, m_Seat)));
+            CurlFingers(rFingers, 1, Mathf.Lerp(18f, 55f, Mathf.Max(run, m_Seat)));
+        }
+
+        void CurlFingers(Bone[] fingers, float side, float deg)
+        {
+            if (fingers == null) return;
+            foreach (var f in fingers)
+            {
+                // Curl towards the palm: in bind (T/A pose) palms face down, so rotate around character forward.
+                Set(f, Quaternion.AngleAxis(side * -deg * (f.thumb ? 0.25f : 1f), Vector3.forward));
+            }
+        }
+    }
+}

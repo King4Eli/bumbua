@@ -1,0 +1,65 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Bumbua
+{
+    /// <summary>Keeps a crowd of pedestrians walking the sidewalks around the player.</summary>
+    public class PedestrianManager : MonoBehaviour
+    {
+        public int count = 45;
+        public float spawnMin = 25f, spawnMax = 140f, despawn = 190f;
+
+        CityLayout m_Layout;
+        GameAssets m_Assets;
+        Transform m_Player;
+        readonly List<Pedestrian> m_Peds = new List<Pedestrian>();
+        float m_Timer;
+
+        public void Init(CityLayout layout, GameAssets assets, Transform player)
+        {
+            m_Layout = layout;
+            m_Assets = assets;
+            m_Player = player;
+            for (int i = 0; i < count; i++) Spawn(true);
+        }
+
+        void Spawn(bool initial)
+        {
+            var prefabs = m_Assets.pedestrianPrefabs;
+            if (prefabs == null || prefabs.Length == 0) return;
+            Vector3 c = m_Player != null ? m_Player.position : Vector3.zero;
+            for (int attempt = 0; attempt < 25; attempt++)
+            {
+                int bx = Random.Range(0, m_Layout.blocks), bz = Random.Range(0, m_Layout.blocks);
+                int corner = Random.Range(0, 4);
+                Vector3 a = m_Layout.SidewalkCorner(bx, bz, corner), b = m_Layout.SidewalkCorner(bx, bz, corner + 1);
+                Vector3 p = Vector3.Lerp(a, b, Random.value);
+                float d = Vector3.Distance(p, c);
+                if (d < (initial ? 6f : spawnMin) || d > spawnMax) continue;
+
+                var anim = CharacterFactory.Spawn(prefabs[Random.Range(0, prefabs.Length)], p, Quaternion.LookRotation(b - a), "Pedestrian");
+                var ped = anim.gameObject.AddComponent<Pedestrian>();
+                ped.Init(m_Layout, bx, bz, corner, Random.value < 0.5f);
+                m_Peds.Add(ped);
+                return;
+            }
+        }
+
+        void Update()
+        {
+            m_Timer -= Time.deltaTime;
+            if (m_Timer > 0 || m_Player == null) return;
+            m_Timer = 0.75f;
+            Vector3 c = m_Player.position;
+            int alive = 0;
+            for (int i = m_Peds.Count - 1; i >= 0; i--)
+            {
+                var p = m_Peds[i];
+                if (p == null) { m_Peds.RemoveAt(i); continue; }
+                if (!p.IsDown && Vector3.Distance(p.transform.position, c) > despawn) { Destroy(p.gameObject); m_Peds.RemoveAt(i); continue; }
+                if (!p.IsDown) alive++;
+            }
+            for (int k = alive; k < count && k < alive + 3; k++) Spawn(false);
+        }
+    }
+}

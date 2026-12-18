@@ -110,7 +110,7 @@ def build(char, defaults):
     meshes = [o for o in bpy.data.objects if o.type == "MESH" and o.parent == armature]
 
     # Build material manifest + rename materials to stable "<kind>__<asset>" names.
-    manifest = {"name": name, "materials": {}, "gender": hi["phenotype"].get("gender", 0.5)}
+    manifest = {"name": name, "materials": [], "gender": hi["phenotype"].get("gender", 0.5)}
 
     asset_kinds = {"body": ("skin", None)}
     for part in BODYPARTS:
@@ -145,13 +145,13 @@ def build(char, defaults):
         else:
             obj.data.materials.append(bpy.data.materials.new(mat_name))
         obj.name = f"{name}_{kind}_{asset_name}"
-        entry = {"kind": kind}
+        entry = {"name": mat_name, "kind": kind}
         for key, path in textures.items():
             short = {"diffuseTexture": "albedo", "normalmapTexture": "normal", "aoTexture": "ao", "aomapTexture": "ao",
                      "specularTexture": "specular", "specularmapTexture": "specular", "transparencymapTexture": "alpha",
                      "bumpmapTexture": "bump"}.get(key, key)
             entry[short] = copy_texture(path, asset_name)
-        manifest["materials"][mat_name] = entry
+        manifest["materials"].append(entry)
 
     # Export FBX (meters, Y-up, -Z forward; Unity bakes the axis conversion on import).
     bpy.ops.object.select_all(action="DESELECT")

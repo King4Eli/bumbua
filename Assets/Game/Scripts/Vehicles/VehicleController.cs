@@ -1,0 +1,296 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Bumbua
+{
+    /// <summary>
+    /// Arcade-sim car: WheelCollider suspension and tyres, RWD torque curve, speed-sensitive steering,
+    /// anti-roll bars, downforce, handbrake drift. When a TrafficDriver is active the body is kinematic
+    /// and driven along lanes; hijacking or crashing turns it into a full physics car.
+    /// </summary>
+    [RequireComponent(typeof(Rigidbody))]
+    public class VehicleController : MonoBehaviour
+    {
+        public static readonly List<VehicleController> All = new List<VehicleController>();
+
+        public float maxMotorTorque = 2600f, maxBrakeTorque = 5200f, maxSpeed = 62f;
+        public float maxSteer = 34f, highSpeedSteer = 9f;
+        public float antiRoll = 9000f, downforce = 2.2f;
+
+        public Vector3 DriverSeatLocal { get; private set; }
+        public Vector3 DriverExitLocal { get; private set; }
+        public float SeatHipHeight => 0.42f;
+        public bool PlayerControlled { get; private set; }
+        public float SpeedKmh => m_Body.linearVelocity.magnitude * 3.6f;
+        public Rigidbody Body => m_Body;
+
+        struct Wheel
+        {
+            public WheelCollider col;
+            public Transform visual;
+            public Quaternion visualOffset;
+            public bool front, left;
+        }
+
+        Wheel[] m_Wheels;
+        Rigidbody m_Body;
+        TrafficDriver m_Traffic;
+        float m_Steer, m_Throttle, m_Brake;
+        bool m_Handbrake;
+
+        public static VehicleController Create(GameObject modelPrefab, Material paint, Vector3 pos, Quaternion rot)
+        {
+            var root = new GameObject("Car");
+            root.layer = Layers.Vehicles;
+            var model = Instantiate(modelPrefab, root.transform);
+            model.name = "Model";
+
+            // Orient model so its front faces +Z regardless of export axes.
+            Transform fl = Find(model.transform, "Wheel_FL"), fr = Find(model.transform, "Wheel_FR");
+            Transform rl = Find(model.transform, "Wheel_RL"), rr = Find(model.transform, "Wheel_RR");
+            if (fl && fr && rl && rr)
+            {
+                Vector3 front = (fl.position + fr.position) * 0.5f, rear = (rl.position + rr.position) * 0.5f;
+                Vector3 fwd = Vector3.ProjectOnPlane(front - rear, Vector3.up).normalized;
+                model.transform.localRotation = Quaternion.Euler(0, Vector3.SignedAngle(fwd, Vector3.forward, Vector3.up), 0);
+                // re-centre the (now rotated) model between its axles
+                Vector3 centre = (fl.position + fr.position + rl.position + rr.position) * 0.25f;
+                model.transform.localPosition = -new Vector3(centre.x, 0, centre.z);
+            }
+
+            foreach (var t in model.GetComponentsInChildren<Transform>()) t.gameObject.layer = Layers.Vehicles;
+            if (paint != null)
+            {
+                foreach (var r in model.GetComponentsInChildren<MeshRenderer>())
+                {
+                    var mats = r.sharedMaterials;
+                    for (int i = 0; i < mats.Length; i++)
+                        if (mats[i] != null && mats[i].name.StartsWith("Paint")) mats[i] = paint;
+                    r.sharedMaterials = mats;
+                }
+            }
+
+            // Collision: a box for the lower body plus a smaller one for the cabin.
+            var bounds = new Bounds(Vector3.zero, Vector3.zero);
+            bool init = false;
+            foreach (var r in model.GetComponentsInChildren<MeshRenderer>())
+            {
+                if (r.name.StartsWith("Wheel")) continue;
+                if (!init) { bounds = r.bounds; init = true; } else bounds.Encapsulate(r.bounds);
+            }
+            Vector3 c = root.transform.InverseTransformPoint(bounds.center);
+            var lower = root.AddComponent<BoxCollider>();
+            lower.center = new Vector3(c.x, 0.62f, c.z);
+            lower.size = new Vector3(bounds.size.x * 0.98f, 0.62f, bounds.size.z * 0.98f);
+            var cabin = root.AddComponent<BoxCollider>();
+            cabin.center = new Vector3(c.x, 1.13f, c.z + 0.1f);
+            cabin.size = new Vector3(bounds.size.x * 0.82f, 0.45f, bounds.size.z * 0.5f);
+
+            var rb = root.AddComponent<Rigidbody>();
+            rb.mass = 1450f;
+            rb.linearDamping = 0.02f;
+            rb.angularDamping = 0.6f;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            rb.centerOfMass = new Vector3(0, 0.42f, 0.05f);
+
+            var vc = root.AddComponent<VehicleController>();
+            vc.SetupWheels(fl, fr, rl, rr);
+            root.transform.SetPositionAndRotation(pos, rot);
+            return vc;
+        }
+
+        static Transform Find(Transform root, string name)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>())
+                if (t.name == name || t.name.StartsWith(name + ".")) return t;
+            return null;
+        }
+
+        void SetupWheels(Transform fl, Transform fr, Transform rl, Transform rr)
+        {
+            m_Body = GetComponent<Rigidbody>();
+            var list = new List<Wheel>();
+            foreach (var (t, front, left) in new[] { (fl, true, true), (fr, true, false), (rl, false, true), (rr, false, false) })
+            {
+                if (t == null) continue;
+                float radius = 0.345f;
+                var rend = t.GetComponentInChildren<MeshRenderer>();
+                if (rend != null) radius = rend.bounds.extents.y;
+                var go = new GameObject("WC_" + t.name);
+                go.layer = Layers.Vehicles;
+                go.transform.SetParent(transform, false);
+                const float susp = 0.22f;
+                go.transform.position = t.position + transform.up * susp * 0.5f;
+                var wc = go.AddComponent<WheelCollider>();
+                wc.radius = radius;
+                wc.mass = 22f;
+                wc.suspensionDistance = susp;
+                wc.forceAppPointDistance = 0.12f;
+                wc.suspensionSpring = new JointSpring { spring = 38000f, damper = 4200f, targetPosition = 0.45f };
+                wc.forwardFriction = new WheelFrictionCurve { extremumSlip = 0.35f, extremumValue = 1.0f, asymptoteSlip = 0.8f, asymptoteValue = 0.6f, stiffness = 1.6f };
+                wc.sidewaysFriction = new WheelFrictionCurve { extremumSlip = 0.22f, extremumValue = 1.0f, asymptoteSlip = 0.6f, asymptoteValue = 0.75f, stiffness = front ? 2.0f : 2.2f };
+                list.Add(new Wheel { col = wc, visual = t, visualOffset = Quaternion.Inverse(transform.rotation) * t.rotation, front = front, left = left });
+            }
+            m_Wheels = list.ToArray();
+
+            // Driver seat on the left (wheel with left=true has the smaller local X).
+            float leftX = fl != null ? transform.InverseTransformPoint(fl.position).x : -0.8f;
+            float side = Mathf.Sign(leftX);
+            DriverSeatLocal = new Vector3(side * 0.36f, SeatHipHeight, -0.15f);
+            DriverExitLocal = new Vector3(side * 1.55f, 0.1f, -0.1f);
+
+        }
+
+        void OnEnable() => All.Add(this);
+        void OnDisable() => All.Remove(this);
+
+        void Awake()
+        {
+            m_Body = GetComponent<Rigidbody>();
+            m_Traffic = GetComponent<TrafficDriver>();
+        }
+
+        public static VehicleController FindNearest(Vector3 pos, float maxDist)
+        {
+            VehicleController best = null;
+            float bestD = maxDist * maxDist;
+            foreach (var v in All)
+            {
+                Vector3 closest = v.transform.TransformPoint(v.DriverExitLocal);
+                float d = Mathf.Min((closest - pos).sqrMagnitude, (v.transform.position - pos).sqrMagnitude);
+                if (d < bestD) { bestD = d; best = v; }
+            }
+            return best;
+        }
+
+        /// <summary>Player hijacks / enters the car.</summary>
+        public void TakeControl()
+        {
+            BecomePhysical();
+            PlayerControlled = true;
+        }
+
+        public void ReleaseControl()
+        {
+            PlayerControlled = false;
+            m_Throttle = 0; m_Steer = 0; m_Brake = 1;
+        }
+
+        /// <summary>Switch from kinematic traffic to simulated rigidbody (crash, hijack).</summary>
+        public void BecomePhysical()
+        {
+            if (m_Traffic == null) m_Traffic = GetComponent<TrafficDriver>();
+            Vector3 v = m_Traffic != null && m_Traffic.enabled ? transform.forward * m_Traffic.CurrentSpeed : m_Body.linearVelocity;
+            if (m_Traffic != null && m_Traffic.enabled) m_Traffic.Stop();
+            if (m_Body.isKinematic)
+            {
+                m_Body.isKinematic = false;
+                m_Body.linearVelocity = v;
+            }
+        }
+
+        void Update()
+        {
+            if (!PlayerControlled) return;
+            var kb = Keyboard.current;
+            var gp = Gamepad.current;
+            float steer = 0, throttle = 0, brake = 0;
+            if (kb != null)
+            {
+                if (kb.aKey.isPressed) steer -= 1;
+                if (kb.dKey.isPressed) steer += 1;
+                if (kb.wKey.isPressed) throttle += 1;
+                if (kb.sKey.isPressed) brake += 1;
+                m_Handbrake = kb.spaceKey.isPressed;
+            }
+            if (gp != null)
+            {
+                if (Mathf.Abs(gp.leftStick.x.ReadValue()) > 0.1f) steer = gp.leftStick.x.ReadValue();
+                throttle = Mathf.Max(throttle, gp.rightTrigger.ReadValue());
+                brake = Mathf.Max(brake, gp.leftTrigger.ReadValue());
+                m_Handbrake |= gp.buttonEast.isPressed;
+            }
+            m_Steer = Mathf.MoveTowards(m_Steer, steer, Time.deltaTime * (Mathf.Abs(steer) > 0.01f ? 3.5f : 5f));
+            // S = brake while moving forward, reverse when (nearly) stopped
+            float fwdSpeed = Vector3.Dot(m_Body.linearVelocity, transform.forward);
+            if (brake > 0 && fwdSpeed < 1.0f) { m_Throttle = -brake * 0.6f; m_Brake = 0; }
+            else if (throttle > 0 && fwdSpeed < -1.0f) { m_Throttle = 0; m_Brake = throttle; }
+            else { m_Throttle = throttle; m_Brake = brake; }
+        }
+
+        void FixedUpdate()
+        {
+            if (m_Body.isKinematic) { SpinWheelsKinematic(); return; }
+            float speed = m_Body.linearVelocity.magnitude;
+            float fwdSpeed = Vector3.Dot(m_Body.linearVelocity, transform.forward);
+            float steerAngle = m_Steer * Mathf.Lerp(maxSteer, highSpeedSteer, Mathf.Clamp01(speed / 40f));
+            float torqueCurve = Mathf.Clamp01(1f - Mathf.Abs(fwdSpeed) / maxSpeed) * (fwdSpeed < 8f ? 1.15f : 1f);
+            bool idle = !PlayerControlled;
+
+            for (int i = 0; i < m_Wheels.Length; i++)
+            {
+                var w = m_Wheels[i];
+                if (w.front) w.col.steerAngle = steerAngle;
+                w.col.motorTorque = (!w.front && !idle) ? m_Throttle * maxMotorTorque * 0.5f * torqueCurve : 0f;
+                float brake = (idle ? 0.3f : m_Brake) * maxBrakeTorque * (w.front ? 0.6f : 0.4f);
+                if (m_Handbrake && !w.front) brake = maxBrakeTorque * 2f;
+                w.col.brakeTorque = brake;
+                var sf = w.col.sidewaysFriction;
+                sf.stiffness = (!w.front && m_Handbrake) ? 0.9f : (w.front ? 2.0f : 2.2f);
+                w.col.sidewaysFriction = sf;
+            }
+
+            ApplyAntiRoll(0, 1);
+            ApplyAntiRoll(2, 3);
+            m_Body.AddForce(-transform.up * downforce * speed * speed);
+            SyncVisuals();
+
+        }
+
+        void ApplyAntiRoll(int a, int b)
+        {
+            if (m_Wheels.Length <= b) return;
+            WheelCollider l = m_Wheels[a].col, r = m_Wheels[b].col;
+            float travelL = 1f, travelR = 1f;
+            bool gl = l.GetGroundHit(out var hl), gr = r.GetGroundHit(out var hr);
+            if (gl) travelL = (-l.transform.InverseTransformPoint(hl.point).y - l.radius) / l.suspensionDistance;
+            if (gr) travelR = (-r.transform.InverseTransformPoint(hr.point).y - r.radius) / r.suspensionDistance;
+            float force = (travelL - travelR) * antiRoll;
+            if (gl) m_Body.AddForceAtPosition(l.transform.up * -force, l.transform.position);
+            if (gr) m_Body.AddForceAtPosition(r.transform.up * force, r.transform.position);
+        }
+
+        void SyncVisuals()
+        {
+            foreach (var w in m_Wheels)
+            {
+                w.col.GetWorldPose(out var pos, out var rot);
+                w.visual.SetPositionAndRotation(pos, rot * w.visualOffset);
+            }
+        }
+
+        float m_KinematicSpin;
+        void SpinWheelsKinematic()
+        {
+            if (m_Traffic == null) m_Traffic = GetComponent<TrafficDriver>();
+            if (m_Wheels == null || m_Traffic == null) return;
+            float r = m_Wheels.Length > 0 ? m_Wheels[0].col.radius : 0.34f;
+            m_KinematicSpin += m_Traffic.CurrentSpeed / r * Mathf.Rad2Deg * Time.fixedDeltaTime;
+            foreach (var w in m_Wheels)
+            {
+                Quaternion steer = w.front ? Quaternion.AngleAxis(m_Traffic.SteerAngle, Vector3.up) : Quaternion.identity;
+                Vector3 p = w.col.transform.position - transform.up * (w.col.suspensionDistance * 0.5f);
+                w.visual.SetPositionAndRotation(p, transform.rotation * steer * Quaternion.AngleAxis(m_KinematicSpin, Vector3.right) * w.visualOffset);
+            }
+        }
+
+        void OnCollisionEnter(Collision c)
+        {
+            // A real impact turns parked/traffic cars into simulated wrecks.
+            if (m_Body.isKinematic && c.relativeVelocity.magnitude > 3.5f && c.rigidbody != null && !c.rigidbody.isKinematic)
+                BecomePhysical();
+        }
+    }
+}

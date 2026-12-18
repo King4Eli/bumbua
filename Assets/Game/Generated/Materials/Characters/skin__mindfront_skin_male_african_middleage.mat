@@ -27,6 +27,7 @@ Material:
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
+  - _DETAIL_MAP
   - _DISABLE_SSR_TRANSPARENT
   - _MASKMAP
   - _MATERIAL_FEATURE_SUBSURFACE_SCATTERING
@@ -70,8 +71,8 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _DetailMap:
-        m_Texture: {fileID: 0}
-        m_Scale: {x: 1, y: 1}
+        m_Texture: {fileID: 2800000, guid: 3f75e34ea62d80f41b7591631035707f, type: 3}
+        m_Scale: {x: 48, y: 48}
         m_Offset: {x: 0, y: 0}
     - _EmissiveColorMap:
         m_Texture: {fileID: 0}
@@ -94,7 +95,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MaskMap:
-        m_Texture: {fileID: 2800000, guid: 85c176623cc79644d998e49e794af479, type: 3}
+        m_Texture: {fileID: 2800000, guid: ae0e5b22ce758c34fbd8d6a3b7dbf50a, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _NormalMap:
@@ -168,9 +169,9 @@ Material:
     - _CullModeForward: 2
     - _Cutoff: 0.5
     - _DepthOffsetEnable: 0
-    - _DetailAlbedoScale: 1
-    - _DetailNormalScale: 1
-    - _DetailSmoothnessScale: 1
+    - _DetailAlbedoScale: 0.35
+    - _DetailNormalScale: 0.55
+    - _DetailSmoothnessScale: 0.6
     - _DiffusionProfile: 0
     - _DiffusionProfileHash: 2.4138284
     - _DisplacementLockObjectScale: 1

@@ -18,6 +18,7 @@ namespace Bumbua
         float nextFront, nextBolt, drops, cloud, flash;
         Material[] streets;
         Camera cam;
+        GraphicsSetup gfx;
         Fog fog;
         VolumetricClouds clouds;
         ColorAdjustments grade;
@@ -31,6 +32,7 @@ namespace Bumbua
             profile.TryGet(out fog);
             profile.TryGet(out grade);
             cam = camera;
+            this.gfx = gfx;
             streets = new[] { assets.roadMaterial, assets.intersectionMaterial };
             SetFront(0);
             // Filtered noise with a very soft fluctuating envelope.
@@ -83,6 +85,7 @@ namespace Bumbua
             grade.colorFilter.Override(veil ? new Color(.83f,.58f,1) : Color.white);
             flash = Mathf.MoveTowards(flash, 0, dt * 6);
             grade.postExposure.value = -.45f * cloud + flash;
+            gfx.SetMood(cloud);
             var p = cam.transform.position;
             bool outside = Rain > .01f && !veil && !Physics.Raycast(p, Vector3.up, 150, Layers.MaskWorld, QueryTriggerInteraction.Ignore);
             rainSound.volume = Mathf.MoveTowards(rainSound.volume, veil ? 0 : Rain * (outside ? .52f : .09f), dt);

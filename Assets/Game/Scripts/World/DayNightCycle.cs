@@ -51,6 +51,10 @@ namespace Bumbua
             hd.SetShadowResolution(4096);
             hd.angularDiameter = 0.53f;
             hd.interactsWithSky = true;
+            // Screen-space contact shadows pin feet, cars and props to the ground the way
+            // cascade shadows can't at this resolution.
+            hd.useContactShadow.useOverride = true;
+            hd.useContactShadow.@override = shadows;
             return light;
         }
 

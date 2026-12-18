@@ -65,6 +65,71 @@ namespace Bumbua
             return n;
         }
 
+        // ---------- character micro detail ----------
+        public enum DetailKind { SkinPores, FabricWeave }
+
+        /// <summary>
+        /// Tileable HDRP detail map (linear): R = albedo overlay, G = normal Y, B = smoothness overlay, A = normal X.
+        /// 0.5 is neutral for R and B. Skin gets pores and fine creases; clothes get a woven thread pattern with fuzz.
+        /// </summary>
+        public static Color[] DetailMap(DetailKind kind, int size, int seed)
+        {
+            var h = new float[size * size];
+            var tone = new float[size * size];
+            var gloss = new float[size * size];
+            // Jittered cell centres on a wrapping grid, for pores.
+            const int cells = 24;
+            var jx = new float[cells * cells];
+            var jy = new float[cells * cells];
+            for (int i = 0; i < jx.Length; i++) { jx[i] = Hash(i, 1, seed); jy[i] = Hash(i, 2, seed); }
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float u = (float)x / size, v = (float)y / size;
+                int i = y * size + x;
+                if (kind == DetailKind.SkinPores)
+                {
+                    float gx = u * cells, gy = v * cells;
+                    int cx = Mathf.FloorToInt(gx), cy = Mathf.FloorToInt(gy);
+                    float best = 9f;
+                    for (int oy = -1; oy <= 1; oy++)
+                    for (int ox = -1; ox <= 1; ox++)
+                    {
+                        int px = cx + ox, py = cy + oy;
+                        int k = ((py % cells + cells) % cells) * cells + (px % cells + cells) % cells;
+                        float dx = px + jx[k] - gx, dy = py + jy[k] - gy;
+                        best = Mathf.Min(best, dx * dx + dy * dy);
+                    }
+                    float pore = Mathf.Exp(-best * 22f);                       // small round pits
+                    float crease = Mathf.Abs(TileFbm(u * 1f, v * 1f, 9f, 3, seed) - .5f);
+                    crease = Mathf.SmoothStep(0f, 1f, 1f - crease * 9f);          // thin wandering lines
+                    float grain = TileFbm(u, v, 64f, 2, seed + 3);
+                    h[i] = -pore * .9f - crease * .35f + grain * .25f;
+                    tone[i] = .5f - pore * .12f + (grain - .5f) * .08f;
+                    gloss[i] = .5f - pore * .28f - crease * .08f + (grain - .5f) * .12f;
+                }
+                else
+                {
+                    const float threads = 48f;
+                    float a = u * threads * Mathf.PI * 2, b = v * threads * Mathf.PI * 2;
+                    // Plain weave: warp and weft alternate over and under each other.
+                    float warp = .5f + .5f * Mathf.Sin(a), weft = .5f + .5f * Mathf.Sin(b);
+                    bool over = (Mathf.FloorToInt(u * threads * 2) + Mathf.FloorToInt(v * threads * 2)) % 2 == 0;
+                    float weave = over ? warp * .7f + weft * .3f : weft * .7f + warp * .3f;
+                    float fuzz = TileFbm(u, v, 96f, 2, seed + 5);
+                    float slub = TileFbm(u, v, 6f, 3, seed + 9);
+                    h[i] = weave * .8f + fuzz * .3f;
+                    tone[i] = .5f + (weave - .5f) * .14f + (slub - .5f) * .1f;
+                    gloss[i] = .5f - (1f - weave) * .18f - fuzz * .08f;
+                }
+            }
+            var n = NormalFromHeight(h, size, kind == DetailKind.SkinPores ? 5f : 3f);
+            var outPx = new Color[size * size];
+            for (int i = 0; i < outPx.Length; i++)
+                outPx[i] = new Color(Mathf.Clamp01(tone[i]), n[i].g, Mathf.Clamp01(gloss[i]), n[i].r);
+            return outPx;
+        }
+
         // ---------- facades ----------
         public enum FacadeStyle { GlassOffice, Brick, Concrete, ModernPanel }
 

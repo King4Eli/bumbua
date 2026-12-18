@@ -93,13 +93,36 @@ namespace Bumbua
             var micro = profile.Add<MicroShadowing>(true);
             micro.enable.Override(true);
 
-            var color = profile.Add<ColorAdjustments>(true);
-            color.saturation.Override(6f);
-            color.postExposure.Override(0f);
-            color.contrast.Override(10f);
+            // Two photographic moods blended by SetMood: a clear coastal day and an overcast,
+            // green-grey downtown. CityWeather drives the blend and owns colorFilter/postExposure.
+            m_Color = profile.Add<ColorAdjustments>(true);
+            m_Color.postExposure.Override(0f);
+            m_Balance = profile.Add<WhiteBalance>(true);
+            m_Split = profile.Add<SplitToning>(true);
+            m_Tones = profile.Add<ShadowsMidtonesHighlights>(true);
+            m_Lift = profile.Add<LiftGammaGain>(true);
+            SetMood(0f);
 
             var vignette = profile.Add<Vignette>(true);
-            vignette.intensity.Override(0.2f);
+            vignette.intensity.Override(0.22f);
+            vignette.smoothness.Override(0.45f);
+
+            var aberration = profile.Add<ChromaticAberration>(true);
+            aberration.intensity.Override(0.03f);
+
+            var grain = profile.Add<FilmGrain>(true);
+            grain.type.Override(FilmGrainLookup.Thin1);
+            grain.intensity.Override(0.06f);
+            grain.response.Override(0.85f);
+
+            // Ghosts and streaks from the sun, headlights, neon and muzzle flashes.
+            var flare = profile.Add<ScreenSpaceLensFlare>(true);
+            flare.intensity.Override(0.35f);
+            flare.firstFlareIntensity.Override(0.6f);
+            flare.secondaryFlareIntensity.Override(0.4f);
+            flare.warpedFlareIntensity.Override(0.3f);
+            flare.streaksIntensity.Override(0.25f);
+            flare.streaksLength.Override(0.35f);
 
             var blur = profile.Add<MotionBlur>(true);
             blur.intensity.Override(0.12f);
@@ -138,6 +161,31 @@ namespace Bumbua
             m_CamData.taaSharpenStrength = 0.6f;
             m_CamData.taaSharpenMode = HDAdditionalCameraData.TAASharpenMode.ContrastAdaptiveSharpening;
             SetDlss(HDDynamicResolutionPlatformCapabilities.DLSSDetected);
+        }
+
+        ColorAdjustments m_Color;
+        WhiteBalance m_Balance;
+        SplitToning m_Split;
+        ShadowsMidtonesHighlights m_Tones;
+        LiftGammaGain m_Lift;
+
+        /// <summary>
+        /// 0 = clear coastal day (clean blues and greens, gentle warmth in the light).
+        /// 1 = overcast downtown (desaturated, green-grey shade, soft contrast, lifted blacks).
+        /// </summary>
+        public void SetMood(float overcast)
+        {
+            float t = Mathf.Clamp01(overcast);
+            m_Color.saturation.Override(Mathf.Lerp(4f, -22f, t));
+            m_Color.contrast.Override(Mathf.Lerp(12f, 6f, t));
+            m_Balance.temperature.Override(Mathf.Lerp(3f, -10f, t));
+            m_Balance.tint.Override(Mathf.Lerp(0f, -9f, t));            // negative tint leans green
+            m_Split.shadows.Override(Color.Lerp(new Color(.46f, .5f, .54f), new Color(.42f, .52f, .47f), t));
+            m_Split.highlights.Override(Color.Lerp(new Color(.56f, .52f, .46f), new Color(.5f, .54f, .54f), t));
+            m_Split.balance.Override(0f);
+            m_Tones.shadows.Override(Vector4.Lerp(new Vector4(1f, 1f, 1.02f, 0f), new Vector4(.98f, 1.03f, 1f, -.02f), t));
+            m_Tones.highlights.Override(Vector4.Lerp(new Vector4(1.02f, 1f, .98f, 0f), new Vector4(.99f, 1.01f, 1f, -.04f), t));
+            m_Lift.lift.Override(new Vector4(1f, 1f, 1f, .025f * t));   // hazy, milky blacks under cloud
         }
 
         public void SetDlss(bool on)

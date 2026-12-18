@@ -496,6 +496,9 @@ namespace Bumbua.EditorTools
             var heroes = new List<GameObject>();
             var cache = new Dictionary<string, Material>();
             var skin = a.skinDiffusionProfile;
+            // Close-up micro detail shared by every character: skin pores and woven cloth.
+            var pores = SaveTex("Detail_SkinPores", ProcTextures.DetailMap(ProcTextures.DetailKind.SkinPores, 512, 31), 512, false);
+            var weave = SaveTex("Detail_FabricWeave", ProcTextures.DetailMap(ProcTextures.DetailKind.FabricWeave, 512, 32), 512, false);
             foreach (var jsonPath in Directory.GetFiles(CharDir, "*.character.json"))
             {
                 var manifest = JsonUtility.FromJson<CharManifest>(File.ReadAllText(jsonPath));
@@ -506,7 +509,7 @@ namespace Bumbua.EditorTools
                 {
                     if (!cache.TryGetValue(e.name, out var mat))
                     {
-                        mat = SaveMat(CharacterMaterial(e, skin), GenMat + "/Characters");
+                        mat = SaveMat(CharacterMaterial(e, skin, pores, weave), GenMat + "/Characters");
                         if (e.kind == "skin" && skin != null)
                         {
                             HDMaterial.SetDiffusionProfile(mat, skin);
@@ -537,7 +540,9 @@ namespace Bumbua.EditorTools
         {
             if (string.IsNullOrEmpty(rel)) return null;
             string src = $"{CharDir}/{rel}";
-            string dst = src.Substring(0, src.Length - 4) + "_mask.png";
+            // B = detail mask (full), so the micro-detail maps apply everywhere. The old cache lacked it.
+            string stem = src.Substring(0, src.Length - 4), dst = stem + "_maskd.png";
+            if (File.Exists(stem + "_mask.png")) AssetDatabase.DeleteAsset(stem + "_mask.png");
             if (!File.Exists(dst))
             {
                 var t = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
@@ -549,7 +554,7 @@ namespace Bumbua.EditorTools
                     float v = px[i].r / 255f;
                     float ao = isSpecular ? 1f : v;
                     float sm = isSpecular ? baseSmooth + v * smoothRange : baseSmooth;
-                    outPx[i] = new Color32(0, (byte)(ao * 255), 0, (byte)(Mathf.Clamp01(sm) * 255));
+                    outPx[i] = new Color32(0, (byte)(ao * 255), 255, (byte)(Mathf.Clamp01(sm) * 255));
                 }
                 var o = new Texture2D(t.width, t.height, TextureFormat.RGBA32, false, true);
                 o.SetPixels32(outPx);
@@ -562,7 +567,19 @@ namespace Bumbua.EditorTools
             return AssetDatabase.LoadAssetAtPath<Texture2D>(dst);
         }
 
-        static Material CharacterMaterial(MatEntry e, DiffusionProfileSettings skinProfile)
+        /// <summary>HDRP detail map: tiled micro relief, albedo and smoothness variation that reads up close.</summary>
+        static void Detail(Material m, Texture2D map, float tiling, float albedo, float normal, float smoothness)
+        {
+            if (map == null) return;
+            m.SetTexture("_DetailMap", map);
+            m.SetTextureScale("_DetailMap", Vector2.one * tiling);
+            m.SetFloat("_DetailAlbedoScale", albedo);
+            m.SetFloat("_DetailNormalScale", normal);
+            m.SetFloat("_DetailSmoothnessScale", smoothness);
+            HDMaterial.ValidateMaterial(m);
+        }
+
+        static Material CharacterMaterial(MatEntry e, DiffusionProfileSettings skinProfile, Texture2D pores, Texture2D weave)
         {
             var albedo = CharTex(e.albedo);
             var normal = CharTex(e.normal);
@@ -578,6 +595,7 @@ namespace Bumbua.EditorTools
                     m.SetMaterialType(MaterialId.LitSSS);
                     // diffusion profile is assigned after the material is saved (needs a persistent asset)
                     m.SetFloat("_SubsurfaceMask", 1f);
+                    Detail(m, pores, 48f, .35f, .55f, .6f);
                     HDMaterial.ValidateMaterial(m);
                     break;
                 }
@@ -601,6 +619,7 @@ namespace Bumbua.EditorTools
                 {
                     var mask = PackMask(e.ao, false, 0.22f, 0f);
                     m = Lit(e.name, Color.white, albedo, normal, mask, 0.22f);
+                    Detail(m, weave, 24f, .45f, .7f, .5f);
                     if (hasAlpha) AlphaClip(m, 0.5f, true);
                     break;
                 }

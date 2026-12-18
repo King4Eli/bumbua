@@ -11,6 +11,7 @@ namespace Bumbua
     public class ThirdPersonCamera : MonoBehaviour
     {
         public Transform target;
+        public static float LookScale { get; set; } = 1;
         public float mouseSensitivity = 0.12f;
         public float footDistance = 3.4f, carDistance = 7.0f;
         public Vector3 footPivot = new Vector3(0.45f, 1.6f, 0f);
@@ -23,6 +24,13 @@ namespace Bumbua
 
         public void SetTarget(Transform t, bool vehicle)
         {
+            if (target == null && t != null)
+            {
+                m_SmoothedPivot = t.position + Vector3.up * footPivot.y;
+                m_Yaw = t.eulerAngles.y;
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
             target = t;
             m_VehicleMode = vehicle;
             m_TargetBody = vehicle ? t.GetComponent<Rigidbody>() : null;
@@ -31,33 +39,27 @@ namespace Bumbua
 
         void Start()
         {
-            Cursor.lockState = CursorLockMode.Locked;
-            Cursor.visible = false;
+            Cursor.lockState = target == null ? CursorLockMode.None : CursorLockMode.Locked;
+            Cursor.visible = target == null;
             if (target != null) { m_SmoothedPivot = target.position + Vector3.up * 1.6f; m_Yaw = target.eulerAngles.y; }
             m_Distance = footDistance;
         }
 
         void LateUpdate()
         {
-            if (target == null) return;
+            if (target == null || Time.timeScale == 0) return;
             var mouse = Mouse.current;
-            var kb = Keyboard.current;
             Vector2 look = Vector2.zero;
             if (mouse != null && Cursor.lockState == CursorLockMode.Locked) look = mouse.delta.ReadValue() * mouseSensitivity;
             var gp = Gamepad.current;
             if (gp != null) look += gp.rightStick.ReadValue() * 180f * Time.deltaTime;
-            if (kb != null && kb.escapeKey.wasPressedThisFrame)
-            {
-                bool locked = Cursor.lockState == CursorLockMode.Locked;
-                Cursor.lockState = locked ? CursorLockMode.None : CursorLockMode.Locked;
-                Cursor.visible = locked;
-            }
             if (mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
             {
                 Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false;
             }
             if (mouse != null) m_Zoom = Mathf.Clamp(m_Zoom - mouse.scroll.ReadValue().y * 0.0015f, 0.45f, 2.2f);
 
+            look *= LookScale;
             m_Yaw += look.x;
             m_Pitch = Mathf.Clamp(m_Pitch - look.y, -35f, 70f);
 

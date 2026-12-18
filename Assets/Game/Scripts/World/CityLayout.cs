@@ -20,6 +20,14 @@ namespace Bumbua
         public float RoadCenter(int i) => -Extent * 0.5f + roadWidth * 0.5f + i * Pitch;
         public Vector3 Node(int i, int j) => new Vector3(RoadCenter(i), 0, RoadCenter(j));
 
+        public Vector3 Checkpoint(int completed) => (completed % 4) switch
+        {
+            0 => Node(5, 5),
+            1 => Node(7, 5),
+            2 => Node(7, 3),
+            _ => Node(4, 3)
+        };
+
         public Rect BlockRect(int bx, int bz)
         {
             float x0 = RoadCenter(bx) + roadWidth * 0.5f, z0 = RoadCenter(bz) + roadWidth * 0.5f;

@@ -11,21 +11,36 @@ namespace Bumbua
     {
         public int seed = 1337;
 
-        void Start()
+        System.Collections.IEnumerator Start()
         {
             Application.targetFrameRate = -1;
             QualitySettings.vSyncCount = 1;
             if (GameAssets.Instance == null)
             {
                 Debug.LogError("GameAssets missing. Run  Tools > Bumbua > Setup Project  in the editor.");
-                return;
+                yield break;
+            }
+            var hud = gameObject.AddComponent<Hud>();
+            bool capture = ShotDirector.Requested;
+            if (!capture)
+            {
+                while (!hud.PlayRequested) yield return null;
+                yield return null;
             }
             var assets = GameAssets.Instance.CreateRuntimeCopy(); // never modify the saved material assets at runtime
 
             // ---- world ----
             var city = new CityGenerator(assets, seed, transform);
-            city.Build();
-            TerrainGenerator.Build(city.layout.Extent, assets.terrainLayers, transform);
+            foreach (float progress in city.BuildStages())
+            {
+                hud.Progress = progress * 0.52f;
+                if (!capture) yield return null;
+            }
+            foreach (float progress in TerrainGenerator.BuildStages(city.layout.Extent, assets.terrainLayers, transform))
+            {
+                hud.Progress = 0.52f + progress * 0.44f;
+                if (!capture) yield return null;
+            }
 
             // ---- camera ----
             var cam = Camera.main;
@@ -74,12 +89,11 @@ namespace Bumbua
             peds.Init(layout, assets, player.transform);
 
             // ---- UI ----
-            var hud = gameObject.AddComponent<Hud>();
-            hud.player = player;
+            hud.Begin(player, layout, capture);
             hud.cycle = cycle;
             hud.graphics = gfx;
 
-            if (ShotDirector.Requested) gameObject.AddComponent<ShotDirector>();
+            if (capture) gameObject.AddComponent<ShotDirector>();
         }
     }
 }

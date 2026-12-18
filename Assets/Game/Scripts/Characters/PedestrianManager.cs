@@ -20,7 +20,19 @@ namespace Bumbua
             m_Layout = layout;
             m_Assets = assets;
             m_Player = player;
-            for (int i = 0; i < count; i++) Spawn(true);
+            StartCoroutine(Populate());
+        }
+
+        bool populating = true;
+        System.Collections.IEnumerator Populate()
+        {
+            for (int i = 0; i < count; i++)
+            {
+                while (Time.timeScale == 0) yield return null;
+                Spawn(true);
+                if (i % 3 == 2) yield return null;
+            }
+            populating = false;
         }
 
         void Spawn(bool initial)
@@ -37,9 +49,10 @@ namespace Bumbua
                 float d = Vector3.Distance(p, c);
                 if (d < (initial ? 6f : spawnMin) || d > spawnMax) continue;
 
-                var anim = CharacterFactory.Spawn(prefabs[Random.Range(0, prefabs.Length)], p, Quaternion.LookRotation(b - a), "Pedestrian");
+                bool clockwise = Random.value < 0.5f;
+                var anim = CharacterFactory.Spawn(prefabs[Random.Range(0, prefabs.Length)], p, Quaternion.LookRotation(clockwise ? b - a : a - b), "Pedestrian");
                 var ped = anim.gameObject.AddComponent<Pedestrian>();
-                ped.Init(m_Layout, bx, bz, corner, Random.value < 0.5f);
+                ped.Init(m_Layout, bx, bz, clockwise ? corner : (corner + 1) & 3, clockwise);
                 m_Peds.Add(ped);
                 return;
             }
@@ -47,6 +60,7 @@ namespace Bumbua
 
         void Update()
         {
+            if (populating || Time.timeScale == 0) return;
             m_Timer -= Time.deltaTime;
             if (m_Timer > 0 || m_Player == null) return;
             m_Timer = 0.75f;

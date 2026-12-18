@@ -18,11 +18,12 @@ namespace Bumbua
         public float maxSteer = 34f, highSpeedSteer = 9f;
         public float antiRoll = 9000f, downforce = 2.2f;
 
+        /// <summary>Target pelvis position in car-local metres.</summary>
         public Vector3 DriverSeatLocal { get; private set; }
         public Vector3 DriverExitLocal { get; private set; }
-        public float SeatHipHeight => 0.42f;
         public bool PlayerControlled { get; private set; }
-        public float SpeedKmh => m_Body.linearVelocity.magnitude * 3.6f;
+        public float SpeedKmh => (m_Body.isKinematic && m_Traffic != null ? m_Traffic.CurrentSpeed : m_Body.linearVelocity.magnitude) * 3.6f;
+        public float Condition { get; private set; } = 1f;
         public Rigidbody Body => m_Body;
 
         struct Wheel
@@ -38,6 +39,7 @@ namespace Bumbua
         TrafficDriver m_Traffic;
         float m_Steer, m_Throttle, m_Brake;
         bool m_Handbrake;
+        internal void AttachDriver(TrafficDriver driver) => m_Traffic = driver;
 
         public static VehicleController Create(GameObject modelPrefab, Material paint, Vector3 pos, Quaternion rot)
         {
@@ -138,7 +140,8 @@ namespace Bumbua
             // Driver seat on the left (wheel with left=true has the smaller local X).
             float leftX = fl != null ? transform.InverseTransformPoint(fl.position).x : -0.8f;
             float side = Mathf.Sign(leftX);
-            DriverSeatLocal = new Vector3(side * 0.36f, SeatHipHeight, -0.15f);
+            // The sedan's front seat backs are at z = -0.15. Sit just in front of them.
+            DriverSeatLocal = new Vector3(side * 0.38f, 0.42f, 0f);
             DriverExitLocal = new Vector3(side * 1.55f, 0.1f, -0.1f);
 
         }
@@ -175,6 +178,7 @@ namespace Bumbua
         public void ReleaseControl()
         {
             PlayerControlled = false;
+            m_Handbrake = false;
             m_Throttle = 0; m_Steer = 0; m_Brake = 1;
         }
 
@@ -187,13 +191,15 @@ namespace Bumbua
             if (m_Body.isKinematic)
             {
                 m_Body.isKinematic = false;
+                m_Body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
                 m_Body.linearVelocity = v;
             }
         }
 
         void Update()
         {
-            if (!PlayerControlled) return;
+            if (!PlayerControlled || Time.timeScale == 0) return;
+            m_Handbrake = false;
             var kb = Keyboard.current;
             var gp = Gamepad.current;
             float steer = 0, throttle = 0, brake = 0;
@@ -215,7 +221,8 @@ namespace Bumbua
             m_Steer = Mathf.MoveTowards(m_Steer, steer, Time.deltaTime * (Mathf.Abs(steer) > 0.01f ? 3.5f : 5f));
             // S = brake while moving forward, reverse when (nearly) stopped
             float fwdSpeed = Vector3.Dot(m_Body.linearVelocity, transform.forward);
-            if (brake > 0 && fwdSpeed < 1.0f) { m_Throttle = -brake * 0.6f; m_Brake = 0; }
+            if (brake > 0 && throttle > 0) { m_Throttle = 0; m_Brake = brake; }
+            else if (brake > 0 && fwdSpeed < 1.0f) { m_Throttle = -brake * 0.6f; m_Brake = 0; }
             else if (throttle > 0 && fwdSpeed < -1.0f) { m_Throttle = 0; m_Brake = throttle; }
             else { m_Throttle = throttle; m_Brake = brake; }
         }
@@ -233,7 +240,7 @@ namespace Bumbua
             {
                 var w = m_Wheels[i];
                 if (w.front) w.col.steerAngle = steerAngle;
-                w.col.motorTorque = (!w.front && !idle) ? m_Throttle * maxMotorTorque * 0.5f * torqueCurve : 0f;
+                w.col.motorTorque = (!w.front && !idle) ? m_Throttle * maxMotorTorque * 0.5f * torqueCurve * Mathf.Lerp(0.45f, 1, Condition) : 0f;
                 float brake = (idle ? 0.3f : m_Brake) * maxBrakeTorque * (w.front ? 0.6f : 0.4f);
                 if (m_Handbrake && !w.front) brake = maxBrakeTorque * 2f;
                 w.col.brakeTorque = brake;
@@ -257,7 +264,7 @@ namespace Bumbua
             bool gl = l.GetGroundHit(out var hl), gr = r.GetGroundHit(out var hr);
             if (gl) travelL = (-l.transform.InverseTransformPoint(hl.point).y - l.radius) / l.suspensionDistance;
             if (gr) travelR = (-r.transform.InverseTransformPoint(hr.point).y - r.radius) / r.suspensionDistance;
-            float force = (travelL - travelR) * antiRoll;
+            float force = (Mathf.Clamp01(travelL) - Mathf.Clamp01(travelR)) * antiRoll;
             if (gl) m_Body.AddForceAtPosition(l.transform.up * -force, l.transform.position);
             if (gr) m_Body.AddForceAtPosition(r.transform.up * force, r.transform.position);
         }
@@ -288,6 +295,8 @@ namespace Bumbua
 
         void OnCollisionEnter(Collision c)
         {
+            float impact = c.impulse.magnitude / Mathf.Max(1, m_Body.mass);
+            Condition = Mathf.Clamp01(Condition - Mathf.Max(0, impact - 4f) * 0.025f);
             // A real impact turns parked/traffic cars into simulated wrecks.
             if (m_Body.isKinematic && c.relativeVelocity.magnitude > 3.5f && c.rigidbody != null && !c.rigidbody.isKinematic)
                 BecomePhysical();

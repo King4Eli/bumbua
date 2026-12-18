@@ -29,8 +29,20 @@ namespace Bumbua
             m_Layout = layout;
             m_Assets = assets;
             m_Player = player;
-            for (int i = 0; i < carCount; i++) SpawnCar(true);
-            for (int i = 0; i < parkedCount; i++) SpawnParked(true);
+            StartCoroutine(Populate());
+        }
+
+        bool populating = true;
+        System.Collections.IEnumerator Populate()
+        {
+            for (int i = 0; i < Mathf.Max(carCount, parkedCount); i++)
+            {
+                while (Time.timeScale == 0) yield return null;
+                if (i < carCount) SpawnCar(true);
+                if (i < parkedCount) SpawnParked(true);
+                if (i % 2 == 1) yield return null;
+            }
+            populating = false;
         }
 
         public int NodeId(int i, int j) => i * m_Layout.Nodes + j;
@@ -91,6 +103,7 @@ namespace Bumbua
 
                 var paint = m_Assets.carPaints != null && m_Assets.carPaints.Length > 0 ? m_Assets.carPaints[Random.Range(0, m_Assets.carPaints.Length)] : null;
                 var car = VehicleController.Create(m_Assets.carPrefab, paint, p, Quaternion.LookRotation(e - s));
+                car.Body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
                 car.Body.isKinematic = true;
                 var driver = car.gameObject.AddComponent<TrafficDriver>();
                 driver.Begin(this, a, b, p);
@@ -118,6 +131,7 @@ namespace Bumbua
                 if (Physics.CheckSphere(p + Vector3.up, 3.2f, Layers.MaskVehicles | (1 << Layers.Player))) continue;
                 var paint = m_Assets.carPaints[Random.Range(0, m_Assets.carPaints.Length)];
                 var car = VehicleController.Create(m_Assets.carPrefab, paint, p + Vector3.up * 0.02f, Quaternion.LookRotation(d));
+                car.Body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
                 car.Body.isKinematic = true;
                 m_Parked.Add(car);
                 return;
@@ -126,6 +140,7 @@ namespace Bumbua
 
         void Update()
         {
+            if (populating || Time.timeScale == 0) return;
             m_Timer -= Time.deltaTime;
             if (m_Timer > 0 || m_Player == null) return;
             m_Timer = 1f;
@@ -145,7 +160,7 @@ namespace Bumbua
                     m_Cars.RemoveAt(i);
                 }
             }
-            foreach (var v in VehicleController.All.ToArray())
+            foreach (var v in VehicleController.All)
                 if (!v.PlayerControlled && v.Body != null && !v.Body.isKinematic && Vector3.Distance(v.transform.position, centre) > despawn)
                     Destroy(v.gameObject);
 
@@ -155,7 +170,7 @@ namespace Bumbua
                 if (p == null || p.PlayerControlled || !p.Body.isKinematic) { m_Parked.RemoveAt(i); continue; } // taken or wrecked
                 if (Vector3.Distance(p.transform.position, centre) > despawn) { Destroy(p.gameObject); m_Parked.RemoveAt(i); }
             }
-            for (int k = m_Parked.Count; k < parkedCount && k < m_Parked.Count + 3; k++) SpawnParked(false);
+            for (int k = 0; k < 3 && m_Parked.Count < parkedCount; k++) SpawnParked(false);
 
             int active = 0;
             foreach (var d in m_Cars) if (d != null && d.enabled) active++;

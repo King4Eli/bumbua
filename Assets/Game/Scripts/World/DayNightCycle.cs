@@ -56,6 +56,7 @@ namespace Bumbua
 
         void Update()
         {
+            if (Time.timeScale == 0) return;
             var kb = Keyboard.current;
             float speed = paused ? 0f : m_TimeScale;
             if (kb != null)

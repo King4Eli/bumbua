@@ -43,7 +43,7 @@ namespace Bumbua
         float R() => (float)m_Rng.NextDouble();
         float R(float a, float b) => a + (b - a) * R();
 
-        public void Build()
+        public IEnumerable<float> BuildStages()
         {
             // tinted facade variants for visual variety (all share textures)
             var src = m_Assets.facadeMaterials;
@@ -64,10 +64,17 @@ namespace Bumbua
             BuildPropMeshes();
             m_TreeMesh = BuildTreeMesh();
             BuildRoads();
+            yield return 0.04f;
             BuildTrafficSignals();
+            double last = Time.realtimeSinceStartupAsDouble;
             for (int bx = 0; bx < layout.blocks; bx++)
             for (int bz = 0; bz < layout.blocks; bz++)
+            {
                 BuildBlock(bx, bz);
+                if (Time.realtimeSinceStartupAsDouble - last < 0.006) continue;
+                yield return 0.05f + 0.95f * (bx * layout.blocks + bz + 1) / (layout.blocks * layout.blocks);
+                last = Time.realtimeSinceStartupAsDouble;
+            }
         }
 
         GameObject MakeObject(string name, Mesh mesh, Material[] mats, Transform parent, bool shadows = true)

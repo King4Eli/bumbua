@@ -9,15 +9,26 @@ A small procedural city with realistic, rigged human characters generated in Ble
 2. Open this folder with Unity **6000.6.5f1**. The packages (HDRP 17.6, Input System, AI Navigation) import automatically.
 3. Run **Tools > Bumbua > Setup Project** (it takes a few minutes). It configures HDRP, DX12, layers, generates the PBR textures and materials, and creates `Assets/Game/Scenes/Main.unity`.
    - Headless alternative: `Unity.exe -batchmode -projectPath . -executeMethod Bumbua.EditorTools.ProjectSetup.RunBatch -quit`
-4. Open `Main.unity` and press Play.
+4. Open `Main.unity` and press Play. Select **Play** in the title screen with the mouse, Enter or the bottom gamepad button. The city and terrain generate in stages. Traffic and pedestrians join over the next few frames.
+
+Follow the gold marker on the north-up map to run a four-stop circuit on foot or by car. Each stop earns $100. Completed stops persist between sessions. The green pin shows your position and the faded pin shows your heading.
 
 ## Controls
 | | |
 |---|---|
 | On foot | WASD, Shift sprint, Ctrl walk, Space jump, mouse look, wheel zoom |
-| Vehicles | **F** enter or exit (hijacks any car), W/S throttle and brake/reverse, A/D steer, Space handbrake |
+| Vehicles | **F** enter at up to 8 km/h or exit at up to 5 km/h, W/S throttle and brake/reverse, A/D steer, Space handbrake, H horn |
+| Gamepad | Left stick move or steer, right stick look, L3 sprint, LB walk, A jump, Y enter/exit, RT drive, LT brake/reverse, B handbrake, R3 horn |
+| Menu | Esc or Start pauses and resumes. Adjust volume and look sensitivity with the mouse or D-pad. F1 or View shows help. F5 toggles diagnostics. |
 | World | hold T to fast-forward time, Y cycles time speed |
-| Graphics | F2 DLSS, F3 ray-traced reflections and GI, F4 clouds, F1 help, Esc frees the mouse |
+| Graphics | F2 DLSS, F3 ray-traced reflections and GI, F4 clouds |
+
+## Regression checks
+Run **Tools > Bumbua > Check Player Pose** in Unity to measure sideways movement during locomotion and check that the seated player's mesh fits inside the sedan at three headings. The check uses an isolated preview scene and writes results to the Console and `Temp/player-pose.txt`.
+
+Run `Tools/CheckCity.ps1` in PowerShell with Unity 6000.6.5f1 installed. Pass `-Editor` with the editor Data directory for a custom install. The checks cover sidewalk geometry and the four route stops.
+
+In Play Mode, test a controller with the keyboard disconnected. Check jumping just before landing, releasing the handbrake, pausing during a turn, and exiting with the driver side against a wall. A blocked exit should use another clear position or keep the player in the car. Visit a checkpoint, restart and confirm the next marker and balance persist.
 
 ## Content pipeline (Blender 5.3 + MPFB2)
 - `Tools/blender/install_asset_packs.py` installs MakeHuman CC0 asset packs into MPFB.

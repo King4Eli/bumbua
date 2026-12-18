@@ -30,6 +30,7 @@ namespace Bumbua
         {
             m_Mgr = mgr;
             m_Body = GetComponent<Rigidbody>();
+            GetComponent<VehicleController>().AttachDriver(this);
             m_From = from; m_To = to;
             m_Pos = pos;
             cruiseSpeed = Random.Range(10f, 14f);
@@ -81,15 +82,17 @@ namespace Bumbua
             float look = 5f + CurrentSpeed * 1.3f;
             Vector3 fwd = transform.forward;
             Vector3 origin = transform.position + Vector3.up * 0.9f + fwd * 2.7f;
+            bool obstructed = false;
             if (Physics.BoxCast(origin, new Vector3(0.85f, 0.5f, 0.1f), fwd, out var hit, transform.rotation, look, Layers.MaskTrafficObstacles, QueryTriggerInteraction.Collide)
                 && hit.collider.attachedRigidbody != m_Body)
             {
+                obstructed = true;
                 float free = hit.distance - 2.0f;
                 desired = Mathf.Min(desired, Mathf.Max(0, free * 0.9f));
             }
 
             if (desired < 0.3f) m_Blocked += dt; else m_Blocked = 0;
-            if (m_Blocked > 8f) { desired = 3f; } // break deadlocks by creeping on
+            if (!obstructed && m_Blocked > 8f) { desired = 3f; } // break deadlocks by creeping on
 
             float accel = desired > CurrentSpeed ? 3.0f : 9.0f;
             CurrentSpeed = Mathf.MoveTowards(CurrentSpeed, desired, accel * dt);

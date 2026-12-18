@@ -34,7 +34,8 @@ namespace Bumbua
         }
 
         Bone hips, spine, chest, upperChest, neck, head;
-        Bone lUpperArm, lLowerArm, lHand, rUpperArm, rLowerArm, rHand;
+        Bone lShoulder, rShoulder, lUpperArm, lLowerArm, lHand, rUpperArm, rLowerArm, rHand;
+        Bone lToes, rToes;
         Bone lUpperLeg, lLowerLeg, lFoot, rUpperLeg, rLowerLeg, rFoot;
         Bone[] lFingers, rFingers;
         Vector3 hipsBindRootPos;
@@ -45,13 +46,20 @@ namespace Bumbua
         float m_TopSpeed = 4f;
         static readonly int SpeedId = Animator.StringToHash("Speed");
 
-        /// <summary>True when a mocap locomotion controller drives the skeleton (procedural pose only when seated).</summary>
+        /// <summary>True when a mocap locomotion controller drives the skeleton (procedural poses for jumping and seating).</summary>
         public bool UsesMocap => m_UseMocap;
         /// <summary>Model yaw that makes the bind pose face the root's +Z (applied only while the procedural seated pose is active).</summary>
         public float SeatYaw { get; set; }
         Transform m_Model;
 
-        public float HipsHeight => hipsBindRootPos.y;
+        public Vector3 RootForSeat(Vector3 seat)
+        {
+            // In the seated pose, SeatYaw aligns the bind frame with the player root.
+            // Include the model's foot correction and the rig's fore/aft pelvis offset.
+            Vector3 pelvis = m_Model == null ? hipsBindRootPos :
+                m_Model.localPosition + Vector3.Scale(m_Model.localScale, hipsBindRootPos);
+            return seat - pelvis;
+        }
 
         void Awake() => Init();
 
@@ -82,6 +90,8 @@ namespace Bumbua
             upperChest = Get(HumanBodyBones.UpperChest, HumanBodyBones.Neck);
             neck = Get(HumanBodyBones.Neck, HumanBodyBones.Head);
             head = Get(HumanBodyBones.Head, HumanBodyBones.LastBone);
+            lShoulder = Get(HumanBodyBones.LeftShoulder, HumanBodyBones.LeftUpperArm);
+            rShoulder = Get(HumanBodyBones.RightShoulder, HumanBodyBones.RightUpperArm);
             lUpperArm = Get(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm);
             lLowerArm = Get(HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand);
             lHand = Get(HumanBodyBones.LeftHand, HumanBodyBones.LeftMiddleProximal);
@@ -94,6 +104,8 @@ namespace Bumbua
             rUpperLeg = Get(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg);
             rLowerLeg = Get(HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot);
             rFoot = Get(HumanBodyBones.RightFoot, HumanBodyBones.RightToes);
+            lToes = Get(HumanBodyBones.LeftToes, HumanBodyBones.LastBone);
+            rToes = Get(HumanBodyBones.RightToes, HumanBodyBones.LastBone);
             lFingers = Fingers(true);
             rFingers = Fingers(false);
 
@@ -158,22 +170,33 @@ namespace Bumbua
             return Quaternion.AngleAxis(deg, axis.normalized);
         }
 
-        void LateUpdate()
+        void LateUpdate() => EvaluatePose(Time.deltaTime);
+
+        public void EvaluatePose(float dt)
         {
             if (!m_Ready) return;
-            float dt = Time.deltaTime;
             if (m_UseMocap)
             {
-                if (!seated)
+                if (!seated && grounded && m_Seat <= 0 && m_Air <= 0)
                 {
                     if (m_Model != null) m_Model.localRotation = Quaternion.identity;
                     if (!m_Animator.enabled) m_Animator.enabled = true;
-                    m_Animator.SetFloat(SpeedId, grounded ? speed : Mathf.Max(speed, 1.5f), 0.12f, dt);
+                    m_Animator.SetFloat(SpeedId, speed, 0.12f, dt);
                     m_Animator.speed = Mathf.Clamp(speed / m_TopSpeed, 1f, 1.3f); // faster than the top clip: speed up a little, accept some stride stretch
-                    m_Seat = 0f;
+                    m_Speed = speed;
                     return;
                 }
-                if (m_Animator.enabled) m_Animator.enabled = false;
+                if (m_Animator.enabled)
+                {
+                    m_Animator.enabled = false;
+                    // Do not carry the last running stride into a procedural pose.
+                    Set(lShoulder, Quaternion.identity);
+                    Set(rShoulder, Quaternion.identity);
+                    Set(lHand, Quaternion.identity);
+                    Set(rHand, Quaternion.identity);
+                    Set(lToes, Quaternion.identity);
+                    Set(rToes, Quaternion.identity);
+                }
                 if (m_Model != null) m_Model.localRotation = Quaternion.Euler(0, SeatYaw, 0);
             }
             m_Time += dt;
@@ -182,7 +205,7 @@ namespace Bumbua
             m_Seat = Mathf.MoveTowards(m_Seat, seated ? 1 : 0, dt * 4f);
             m_Lean = Mathf.Lerp(m_Lean, Mathf.Clamp(turnRate * m_Speed * 0.01f, -12f, 12f), 1 - Mathf.Exp(-dt * 6f));
 
-            float walk = Mathf.Clamp01(m_Speed / 1.2f);
+            float walk = Mathf.Clamp01(m_Speed / 1.2f) * (1 - m_Air) * (1 - m_Seat);
             float run = Mathf.Clamp01((m_Speed - 2.0f) / 3.0f);
             float cycle = Mathf.Lerp(walkCycleLength, runCycleLength, run);
             m_Phase += m_Speed / cycle * Mathf.PI * 2f * dt;
@@ -200,9 +223,9 @@ namespace Bumbua
             // airborne: tuck legs
             lThigh = Mathf.Lerp(lThigh, 25f, m_Air); rThigh = Mathf.Lerp(rThigh, 10f, m_Air);
             lKnee = Mathf.Lerp(lKnee, 45f, m_Air); rKnee = Mathf.Lerp(rKnee, 30f, m_Air);
-            // seated
-            lThigh = Mathf.Lerp(lThigh, 82f, m_Seat); rThigh = Mathf.Lerp(rThigh, 82f, m_Seat);
-            lKnee = Mathf.Lerp(lKnee, 78f, m_Seat); rKnee = Mathf.Lerp(rKnee, 72f, m_Seat);
+            // Raise the knees and extend the shins towards the pedals above the sedan floor.
+            lThigh = Mathf.Lerp(lThigh, 107f, m_Seat); rThigh = Mathf.Lerp(rThigh, 107f, m_Seat);
+            lKnee = Mathf.Lerp(lKnee, 42f, m_Seat); rKnee = Mathf.Lerp(rKnee, 42f, m_Seat);
 
             if (lUpperLeg != null) Set(lUpperLeg, Flex(lUpperLeg.dir, lThigh));
             if (rUpperLeg != null) Set(rUpperLeg, Flex(rUpperLeg.dir, rThigh));
@@ -218,9 +241,9 @@ namespace Bumbua
             {
                 float bob = (Mathf.Cos(2 * m_Phase) - 1f) * Mathf.Lerp(0.018f, 0.045f, run) * walk;
                 float idleSway = Mathf.Sin(m_Time * 0.7f) * 0.008f * (1 - walk) * ground;
-                Vector3 p = hipsBindRootPos + new Vector3(idleSway, bob - 0.02f * run, 0);
+                Vector3 p = hipsBindRootPos + new Vector3(idleSway, bob - 0.02f * run * ground, 0);
                 hips.t.position = m_Root.TransformPoint(p);
-                Quaternion hipRot = Quaternion.AngleAxis(-s * 7f * walk * ground, Vector3.up) * Quaternion.AngleAxis(m_Lean, Vector3.forward);
+                Quaternion hipRot = Quaternion.AngleAxis(-s * 7f * walk * ground, Vector3.up) * Quaternion.AngleAxis(m_Lean * ground, Vector3.forward);
                 Set(hips, hipRot);
             }
             float lean = Mathf.Lerp(2f, 13f, run) * walk * ground + m_Air * 6f - m_Seat * 8f;

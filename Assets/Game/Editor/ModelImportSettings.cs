@@ -50,7 +50,7 @@ namespace Bumbua.EditorTools
             }
         }
 
-        /// <summary>Mocap clips: in-place loops (root motion baked into the pose, based on body orientation / centre of mass / feet).</summary>
+        /// <summary>Keep height and facing in the pose. Extract planar travel so the controller owns movement.</summary>
         void OnPreprocessAnimation()
         {
             if (!assetPath.StartsWith("Assets/Game/Art/Animations/")) return;
@@ -67,7 +67,7 @@ namespace Bumbua.EditorTools
                 c.lockRootHeightY = true;
                 c.heightFromFeet = true;
                 c.keepOriginalPositionY = false;
-                c.lockRootPositionXZ = true;
+                c.lockRootPositionXZ = false;
                 c.keepOriginalPositionXZ = false;
             }
             mi.clipAnimations = clips;

@@ -48,6 +48,10 @@ namespace Bumbua.EditorTools
                     catch (System.Exception e) { Debug.LogException(e); File.WriteAllText(Path.Combine(Temp, "bumbua_setup_done.txt"), "error: " + e.Message); }
                     break;
                 case "stop": EditorApplication.isPlaying = false; break;
+                case "combat":
+                    File.WriteAllText(Path.Combine(Temp, "bumbua_combat.txt"), "1");
+                    File.WriteAllText(CmdFile, "shots");
+                    break;
                 case "play":
                 case "shots":
                     if (EditorApplication.isPlaying) { EditorApplication.isPlaying = false; File.WriteAllText(CmdFile, cmd); break; }

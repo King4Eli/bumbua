@@ -10,6 +10,8 @@ namespace Bumbua
     public class GameBootstrap : MonoBehaviour
     {
         public int seed = 1337;
+        /// <summary>The generated city (null until the world is built).</summary>
+        public static CityLayout Layout { get; private set; }
 
         System.Collections.IEnumerator Start()
         {
@@ -66,6 +68,7 @@ namespace Bumbua
 
             // ---- player ----
             var layout = city.layout;
+            Layout = layout;
             Vector3 spawn = layout.SidewalkCorner(layout.blocks / 2, layout.blocks / 2, 0) + new Vector3(6f, 0.05f, 0f);
             var player = PlayerController.Spawn(assets.playerPrefab, spawn, Quaternion.Euler(0, 45f, 0), tpc);
             tpc.SetTarget(player.transform, false);
@@ -87,6 +90,12 @@ namespace Bumbua
             var peds = new GameObject("Pedestrians").AddComponent<PedestrianManager>();
             peds.transform.SetParent(transform, false);
             peds.Init(layout, assets, player.transform);
+            if (!capture)
+            {
+                var hunters = new GameObject("Hunters").AddComponent<HunterManager>();
+                hunters.transform.SetParent(transform, false);
+                hunters.Init(layout, assets, player);
+            }
 
             // ---- UI ----
             hud.Begin(player, layout, capture);

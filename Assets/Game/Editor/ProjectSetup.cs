@@ -73,6 +73,7 @@ namespace Bumbua.EditorTools
             BuildVehicle(assets);
             BuildCharacters(assets);
             BuildLocomotion(assets);
+            BuildCombatMaterials(assets);
             EditorUtility.SetDirty(assets);
             AssetDatabase.SaveAssets();
 
@@ -394,6 +395,33 @@ namespace Bumbua.EditorTools
             tl.smoothness = 0.15f;
             if (create) AssetDatabase.CreateAsset(tl, path); else EditorUtility.SetDirty(tl);
             return tl;
+        }
+
+        // ------------------------------------------------------------------ combat
+        /// <summary>Saved FX / decal / weapon materials so their HDRP shader variants are included in builds.</summary>
+        static void BuildCombatMaterials(GameAssets a)
+        {
+            Texture2D Save(string name, Texture2D t)
+            {
+                var saved = SaveTex(name, t.GetPixels(), t.width, true);
+                UnityEngine.Object.DestroyImmediate(t);
+                var ti = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(saved));
+                ti.wrapMode = TextureWrapMode.Clamp;
+                ti.alphaIsTransparency = true;
+                ti.SaveAndReimport();
+                return saved;
+            }
+            var soft = Save("Fx_Soft", Fx.SoftTexture(64));
+            var puff = Save("Fx_Puff", Fx.PuffTexture(128, 7));
+            a.fxFireMaterial = SaveMat(Fx.MakeAdditive("Fx_Fire", puff));
+            a.fxSparkMaterial = SaveMat(Fx.MakeAdditive("Fx_Spark", soft));
+            a.fxSmokeMaterial = SaveMat(Fx.MakeTransparentLit("Fx_Smoke", puff, 0.1f));
+            a.fxBloodMaterial = SaveMat(Fx.MakeTransparentLit("Fx_Blood", soft, 0.4f));
+            a.decalBloodMaterial = SaveMat(Fx.MakeDecal("Decal_Blood", Save("Decal_Blood", Fx.SplatTexture(128, 11, new Color(0.32f, 0.01f, 0.01f))), 0.45f));
+            a.decalScorchMaterial = SaveMat(Fx.MakeDecal("Decal_Scorch", Save("Decal_Scorch", Fx.ScorchTexture(128)), 0.05f));
+            a.decalBulletMaterial = SaveMat(Fx.MakeDecal("Decal_BulletHole", Save("Decal_BulletHole", Fx.HoleTexture(32)), 0.2f));
+            a.gunMetalMaterial = SaveMat(Lit("Gun_Metal", new Color(0.09f, 0.095f, 0.1f), null, null, null, 0.62f, 0.85f));
+            a.gunPolymerMaterial = SaveMat(Lit("Gun_Polymer", new Color(0.035f, 0.035f, 0.035f), null, null, null, 0.32f, 0f));
         }
 
         // ------------------------------------------------------------------ vehicle

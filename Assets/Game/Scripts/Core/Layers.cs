@@ -13,5 +13,9 @@ namespace Bumbua
         public const int MaskVehicles = 1 << Vehicles;
         public const int MaskCameraCollision = (1 << Default) | (1 << World);
         public const int MaskTrafficObstacles = (1 << Player) | (1 << Vehicles) | (1 << Pedestrians);
+        /// <summary>Static level geometry (buildings, ground, props).</summary>
+        public const int MaskWorld = (1 << Default) | (1 << World);
+        /// <summary>Anything that blocks sight and movement: level geometry plus vehicles.</summary>
+        public const int MaskSolid = MaskWorld | (1 << Vehicles);
     }
 }

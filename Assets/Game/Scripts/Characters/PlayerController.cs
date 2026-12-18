@@ -13,8 +13,20 @@ namespace Bumbua
         public float walkSpeed = 1.4f, jogSpeed = 3.0f, sprintSpeed = 5.2f;
         public float jumpSpeed = 4.8f, gravity = -20f;
 
+        public static PlayerController Instance { get; private set; }
         public VehicleController CurrentVehicle { get; private set; }
         public float Speed => m_Planar.magnitude;
+        public bool Dead { get; private set; }
+        public float RespawnAt { get; private set; }
+        /// <summary>On foot, alive and not getting in or out of a car.</summary>
+        public bool CanFight => !Dead && CurrentVehicle == null && !transitioning;
+        public Health Health => m_Health;
+        public PlayerCombat Combat => m_Combat;
+
+        GameObject m_Prefab;
+        Health m_Health;
+        PlayerCombat m_Combat;
+        Vector3 m_SpawnPoint;
 
         CharacterController m_CC;
         ProceduralHumanAnimator m_Anim;
@@ -42,6 +54,24 @@ namespace Bumbua
             cc.stepOffset = 0.35f; cc.slopeLimit = 50f; cc.skinWidth = 0.03f;
             var pc = go.AddComponent<PlayerController>();
             pc.m_Cam = cam;
+            pc.m_Prefab = prefab;
+            pc.m_SpawnPoint = pos;
+            pc.m_Health = go.AddComponent<Health>();
+            pc.m_Health.team = Team.Player;
+            pc.m_Health.max = 200f;
+            pc.m_Health.armorMax = 100f;
+            pc.m_Health.regen = 6f;
+            pc.m_Health.regenCap = 0.5f;
+            pc.m_Health.ResetHealth(100f);
+            pc.m_Health.Died += pc.OnDied;
+            pc.m_Health.Damaged += info =>
+            {
+                if (!pc.m_Health.Dead && Random.value < 0.5f) CombatAudio.Hurt(go.transform.position + Vector3.up * 1.6f, 1f);
+                ThirdPersonCamera.Shake(info.explosive ? 0.5f : 0.08f);
+            };
+            pc.m_Combat = go.AddComponent<PlayerCombat>();
+            pc.m_Combat.Init(cam);
+            Instance = pc;
             return pc;
         }
 
@@ -92,8 +122,13 @@ namespace Bumbua
         void Update()
         {
             var kb = Keyboard.current;
-            if (Time.timeScale == 0 || transitioning) return;
+            if (Time.timeScale == 0 || transitioning || Dead) return;
             if (Time.time > m_NoticeUntil) Notice = null;
+            if (CurrentVehicle != null && CurrentVehicle.Wrecked)
+            {
+                m_Health.Damage(new DamageInfo { amount = 10000f, explosive = true, force = Vector3.up * 9f + Random.onUnitSphere * 4f });
+                return;
+            }
             var pad = Gamepad.current;
             bool interact = kb?.fKey.wasPressedThisFrame == true || pad?.buttonNorth.wasPressedThisFrame == true;
             m_EnterCooldown -= Time.deltaTime;
@@ -127,14 +162,21 @@ namespace Bumbua
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
             Vector3 wish = fwd * input.y + right * input.x;
 
-            bool sprint = kb?.leftShiftKey.isPressed == true || (pad != null && pad.leftStickButton.isPressed);
+            bool facing = m_Combat != null && m_Combat.WantsFacing;
+            bool aimingDown = m_Combat != null && m_Combat.Shooter.Aiming;
+            bool sprint = !aimingDown && (kb?.leftShiftKey.isPressed == true || (pad != null && pad.leftStickButton.isPressed));
             bool walk = kb?.leftCtrlKey.isPressed == true || pad?.leftShoulder.isPressed == true;
-            float target = walk ? walkSpeed : sprint ? sprintSpeed : jogSpeed;
+            float target = walk ? walkSpeed : sprint ? sprintSpeed : aimingDown ? 2.2f : jogSpeed;
             Vector3 desired = wish * target;
             float accel = m_CC.isGrounded ? 12f : 2.5f;
             m_Planar = Vector3.MoveTowards(m_Planar, desired, accel * target * Time.deltaTime * 0.5f + accel * Time.deltaTime);
 
-            if (wish.sqrMagnitude > 0.01f)
+            if (facing)
+            {
+                // aiming / shooting: face where the camera looks and strafe
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(fwd, Vector3.up), 1080f * Time.deltaTime);
+            }
+            else if (wish.sqrMagnitude > 0.01f)
             {
                 float turnSpeed = Mathf.Lerp(720f, 380f, m_Planar.magnitude / sprintSpeed);
                 Quaternion look = Quaternion.LookRotation(wish, Vector3.up);
@@ -181,6 +223,75 @@ namespace Bumbua
             m_Anim.speed = horizontal.magnitude;
             m_Anim.grounded = m_CC.isGrounded;
             m_Anim.turnRate = m_YawVel;
+        }
+
+        // ------------------------------------------------------------------ death and respawn
+        void OnDied(DamageInfo info)
+        {
+            if (Dead) return;
+            Dead = true;
+            StopAllCoroutines(); // cancel a seat transition in progress
+            StartCoroutine(Respawn(info));
+        }
+
+        System.Collections.IEnumerator Respawn(DamageInfo info)
+        {
+            transitioning = false;
+            if (CurrentVehicle != null)
+            {
+                var car = CurrentVehicle;
+                car.ReleaseControl();
+                CurrentVehicle = null;
+                engine.Stop();
+                transform.SetParent(null, true);
+                transform.SetPositionAndRotation(car.transform.TransformPoint(car.DriverExitLocal) + Vector3.up * 0.3f,
+                    Quaternion.Euler(0, car.transform.eulerAngles.y, 0));
+            }
+            m_Anim.seated = false;
+            m_CC.enabled = false;
+            m_Planar = Vector3.zero;
+
+            // swap in a ragdoll copy in the same pose and hide the player
+            var corpseAnim = CharacterFactory.Spawn(m_Prefab, transform.position, transform.rotation, "PlayerCorpse");
+            corpseAnim.enabled = false;
+            var animator = corpseAnim.GetComponentInChildren<Animator>();
+            if (animator != null) animator.enabled = false;
+            var srcModel = transform.Find("Model");
+            var dstModel = corpseAnim.transform.Find("Model");
+            if (srcModel != null && dstModel != null) CopyPose(srcModel, dstModel);
+            Ragdoll.Activate(corpseAnim.gameObject, info.force + m_CC.velocity);
+            SetVisible(false);
+            var hips = new HumanBones(corpseAnim.gameObject).Get(HumanBodyBones.Hips);
+            Fx.BloodPool(hips != null ? hips : corpseAnim.transform);
+            if (m_Cam != null && hips != null) m_Cam.SetTarget(hips, false);
+
+            RespawnAt = Time.time + 5f;
+            while (Time.time < RespawnAt) yield return null;
+
+            Destroy(corpseAnim.gameObject, 20f);
+            Teleport(m_SpawnPoint);
+            m_Health.ResetHealth(50f);
+            SetVisible(true);
+            Dead = false;
+            m_LastYaw = transform.eulerAngles.y;
+            if (m_Cam != null) m_Cam.SetTarget(transform, false);
+            HunterManager.Instance?.OnPlayerRespawn(m_SpawnPoint);
+        }
+
+        static void CopyPose(Transform src, Transform dst)
+        {
+            dst.localPosition = src.localPosition;
+            dst.localRotation = src.localRotation;
+            int n = Mathf.Min(src.childCount, dst.childCount);
+            for (int i = 0; i < n; i++)
+                if (src.GetChild(i).name == dst.GetChild(i).name) CopyPose(src.GetChild(i), dst.GetChild(i));
+        }
+
+        void SetVisible(bool visible)
+        {
+            var model = transform.Find("Model");
+            if (model == null) return;
+            foreach (var r in model.GetComponentsInChildren<Renderer>(true)) r.enabled = visible;
         }
 
         void OnControllerColliderHit(ControllerColliderHit hit)

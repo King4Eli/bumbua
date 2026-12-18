@@ -17,16 +17,27 @@ Follow the gold marker on the north-up map to run a four-stop circuit on foot or
 | | |
 |---|---|
 | On foot | WASD, Shift sprint, Ctrl walk, Space jump, mouse look, wheel zoom |
+| Weapons | RMB aim, LMB fire, R reload, **1-9 0 - = [ ] \\** select, Q/E or mouse side buttons cycle, hold G to cook a grenade and release to throw, X or \` holster |
+| Weapons (gamepad) | LT aim, RT fire, X reload, D-pad left/right cycle, hold RB to throw a grenade |
 | Vehicles | **F** enter at up to 8 km/h or exit at up to 5 km/h, W/S throttle and brake/reverse, A/D steer, Space handbrake, H horn |
 | Gamepad | Left stick move or steer, right stick look, L3 sprint, LB walk, A jump, Y enter/exit, RT drive, LT brake/reverse, B handbrake, R3 horn |
 | Menu | Esc or Start pauses and resumes. Adjust volume and look sensitivity with the mouse or D-pad. F1 or View shows help. F5 toggles diagnostics. |
 | World | hold T to fast-forward time, Y cycles time speed |
 | Graphics | F2 DLSS, F3 ray-traced reflections and GI, F4 clouds |
 
+## Combat
+Armed hunters start closing in 10 seconds after you spawn and never stop. Heat (1-5) rises every 80 seconds or every 6 kills. Each level adds hunters (up to 12 at once) and makes them tougher, more accurate and better armed: pistols and SMGs first, then rifles, shotguns, grenades, sniper rifles, miniguns and rockets. They run the street grid, cut across when they can see you, then strafe and fire in bursts. Kill them for ammo, health and armour drops. The red pins on the map are hunters.
+
+The 15 weapons: Pistol (infinite ammo), Heavy Revolver, Machine Pistol, SMG, Assault Rifle, Marksman Rifle, Light Machine Gun, Pump Shotgun, Auto Shotgun, Sniper Rifle (scope zoom, piercing), Minigun (spin-up), Grenade Launcher, Rocket Launcher, Hand Grenades, Railgun (piercing beam). Headshots deal 2.5x damage. Gunfire panics pedestrians. Shot or blasted cars smoke, catch fire and explode. Explosions throw ragdolls and flip cars, and a car can set off the next one. You have 200 health (regenerating up to half) and 100 armour. When you die you respawn at the start point after 5 seconds, and the heat drops one level.
+
+Everything is procedural: gun meshes are built from primitives, sounds are synthesized, and blood, smoke, fire and decal textures are generated at startup. Run **Tools > Bumbua > Setup Project** again to save the FX materials as assets so their shader variants are included in player builds. In the editor they are created at runtime when missing.
+
 ## Regression checks
 Run **Tools > Bumbua > Check Player Pose** in Unity to measure sideways movement during locomotion and check that the seated player's mesh fits inside the sedan at three headings. The check uses an isolated preview scene and writes results to the Console and `Temp/player-pose.txt`.
 
 Run `Tools/CheckCity.ps1` in PowerShell with Unity 6000.6.5f1 installed. Pass `-Editor` with the editor Data directory for a custom install. The checks cover sidewalk geometry and the four route stops.
+
+Combat review: with the editor open, write `combat` into `Temp/bumbua_cmd.txt`. The game plays a scripted sequence that covers weapon poses, a rifle kill, a shotgun hit, a rocket into a car, a grenade and five live hunters. It saves screenshots to `Temp/shots/c*.png` and logs kills, car destruction, hunter distances, AI state and damage taken to `Temp/shots/log.txt`.
 
 In Play Mode, test a controller with the keyboard disconnected. Check jumping just before landing, releasing the handbrake, pausing during a turn, and exiting with the driver side against a wall. A blocked exit should use another clear position or keep the player in the car. Visit a checkpoint, restart and confirm the next marker and balance persist.
 

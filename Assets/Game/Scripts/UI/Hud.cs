@@ -19,6 +19,17 @@ namespace Bumbua
         static readonly Color Ink = new Color(.035f,.065f,.1f,.92f);
         static readonly Color Mint = new Color(.36f,1,.78f);
         static readonly Color Gold = new Color(1,.76f,.28f);
+        static readonly Color Blood = new Color(1,.2f,.16f);
+        static readonly Color Shield = new Color(.35f,.62f,1);
+        static string s_Toast;
+        static float s_ToastUntil;
+
+        /// <summary>Short centre-screen message (pickups, heat level changes).</summary>
+        public static void Toast(string message)
+        {
+            s_Toast = message;
+            s_ToastUntil = Time.time + 2.5f;
+        }
         const string SaveKey = "Bumbua.Courier.v1";
 
         Vector3 Destination => city.Checkpoint(stops);
@@ -126,6 +137,8 @@ namespace Bumbua
                 Fill(new Rect(33+x*span,y+9+(1-z)*span,8,8),c);
             }
             Pin(Destination,Gold);
+            foreach (var hunter in Hunter.All)
+                if (hunter != null && !hunter.IsDown && city.InsideCity(hunter.transform.position)) Pin(hunter.transform.position, Blood);
             var p = player.transform;
             Pin(p.position,Mint);
             Pin(p.position + p.forward * 44, new Color(.36f,1,.78f,.45f));
@@ -205,6 +218,7 @@ namespace Bumbua
                     Text(w/2-148,h-62,prompt,17,Mint);
                 }
                 if (debug) Text(24,108,$"{fps:0} FPS   {SystemInfo.graphicsDeviceName}   DLSS {graphics.DlssActive}   RT {graphics.RayTracingActive}",15,Color.white);
+                CombatHud(w,h);
             }
             if (help && player != null) Controls(w,h);
             GUI.matrix = old;
@@ -212,17 +226,149 @@ namespace Bumbua
 
         void Controls(float w, float h)
         {
-            Fill(new Rect(w/2-320,h/2-107,640,214),new Color(.04f,.09f,.14f));
             string[] lines = {
                 "CONTROLS     /     F1 or View to close",
                 "WASD / left stick    Move       Mouse / right stick    Look",
                 "Shift / L3    Sprint       Ctrl / LB    Walk       Space / A    Jump",
+                "RMB / LT    Aim       LMB / RT    Fire       R / X    Reload",
+                "1-9 0 - = [ ] \\    Select weapon       Q E / D-pad    Previous / next",
+                "G / RB    Hold to cook, release to throw a grenade       X / `    Holster",
                 "F / Y    Enter or exit       W / RT    Drive       S / LT    Brake or reverse",
                 "A D / left stick    Steer       Space / B    Handbrake",
                 "Esc / Start    Pause       T    Fast forward       Y key    Time speed",
                 "F2    DLSS       F3    Ray tracing       F4    Clouds       H / R3    Horn"
             };
-            for (int i=0; i<lines.Length; i++) Text(w/2-298,h/2-97+i*27,lines[i],16,i==0?Mint:Color.white);
+            float ph = 20 + lines.Length * 27;
+            Fill(new Rect(w/2-330,h/2-ph/2,660,ph),new Color(.04f,.09f,.14f));
+            for (int i=0; i<lines.Length; i++) Text(w/2-308,h/2-ph/2+10+i*27,lines[i],16,i==0?Mint:Color.white);
+        }
+
+        // ------------------------------------------------------------------ combat
+        void CombatHud(float w, float h)
+        {
+            var combat = player.Combat;
+            var health = player.Health;
+            if (combat == null || health == null) return;
+            var shooter = combat.Shooter;
+            var def = shooter.Current;
+            var hunters = HunterManager.Instance;
+
+            // damage vignette: flash on hits, persistent when low
+            float hurt = Mathf.Clamp01(1 - (Time.time - health.LastHitTime) / 0.6f) * 0.55f;
+            float low = health.Current < health.max * 0.3f ? (0.25f + 0.1f * Mathf.Sin(Time.time * 6)) * (1 - health.Current / (health.max * 0.3f)) : 0;
+            float vig = Mathf.Max(hurt, low);
+            if (player.Dead) vig = 0.45f;
+            if (vig > 0.01f)
+                for (int i = 0; i < 8; i++)
+                {
+                    float t = 1 - i / 8f, edge = 12 + i * 12;
+                    var c = new Color(.55f, 0, 0, vig * t * 0.35f);
+                    Fill(new Rect(0, 0, w, edge), c);
+                    Fill(new Rect(0, h - edge, w, edge), c);
+                    Fill(new Rect(0, 0, edge, h), c);
+                    Fill(new Rect(w - edge, 0, edge, h), c);
+                }
+
+            if (player.Dead)
+            {
+                Fill(new Rect(0, h / 2 - 70, w, 140), new Color(0, 0, 0, .55f));
+                Text(w / 2 - 175, h / 2 - 58, "ELIMINATED", 60, Blood);
+                Text(w / 2 - 110, h / 2 + 20, $"Respawning in {Mathf.Max(0, player.RespawnAt - Time.time):0.0}", 20, Color.white);
+                return;
+            }
+
+            // health + armour, next to the map
+            float bx = 214, by = h - 52;
+            Fill(new Rect(bx - 8, by - 26, 252, 54), Ink);
+            Fill(new Rect(bx, by - 16, 236, 6), new Color(1, 1, 1, .12f));
+            Fill(new Rect(bx, by - 16, 236 * health.Armor / Mathf.Max(1, health.armorMax), 6), Shield);
+            float hp = health.Current / health.max;
+            Fill(new Rect(bx, by - 4, 236, 12), new Color(1, 1, 1, .12f));
+            Fill(new Rect(bx, by - 4, 236 * hp, 12), hp < .3f ? Blood : Mint);
+            Text(bx, by + 8, $"{health.Current:0}  HP      {health.Armor:0}  ARMOUR", 13, Color.white);
+
+            // heat meter, top centre
+            if (hunters != null)
+            {
+                float hx = w / 2 - 130;
+                Fill(new Rect(hx, 24, 260, 64), Ink);
+                if (hunters.NextWaveIn > 0)
+                    Text(hx + 16, 30, $"HUNTERS ARRIVE IN  {hunters.NextWaveIn:0}", 17, Gold);
+                else
+                {
+                    Text(hx + 16, 28, "HUNTED", 17, Blood);
+                    for (int i = 0; i < 5; i++)
+                        Fill(new Rect(hx + 118 + i * 26, 33, 20, 12), i < hunters.Heat ? Blood : new Color(1, 1, 1, .15f));
+                }
+                Fill(new Rect(hx + 16, 54, 228, 3), new Color(1, 1, 1, .12f));
+                Fill(new Rect(hx + 16, 54, 228 * hunters.HeatProgress, 3), Gold);
+                Text(hx + 16, 61, $"Hunters  {hunters.Alive}        Kills  {combat.Kills}", 14, Color.white);
+            }
+
+            // weapon panel
+            if (player.CurrentVehicle == null)
+            {
+                Fill(new Rect(w - 262, h - 95, 238, 71), Ink);
+                if (def == null) Text(w - 245, h - 82, "Unarmed", 22, Color.white);
+                else
+                {
+                    Text(w - 245, h - 88, def.name.ToUpperInvariant(), 14, Mint);
+                    string ammo = def.mode == FireMode.Thrown ? $"{shooter.Mag + shooter.Reserve}" :
+                        def.startReserve >= 999 ? $"{shooter.Mag}  /  ∞" : $"{shooter.Mag}  /  {shooter.Reserve}";
+                    Text(w - 245, h - 68, ammo, 28, shooter.Mag == 0 ? Blood : Color.white);
+                    if (shooter.Reloading)
+                    {
+                        Fill(new Rect(w - 262, h - 29, 238, 5), new Color(1, 1, 1, .12f));
+                        Fill(new Rect(w - 262, h - 29, 238 * shooter.ReloadProgress, 5), Gold);
+                    }
+                }
+            }
+
+            // weapon list while switching
+            if (Time.time < combat.SwitchShownUntil)
+            {
+                int n = Weapons.All.Length;
+                float lx = w - 262, ly = h - 110 - (n + 1) * 21;
+                Fill(new Rect(lx, ly - 6, 238, (n + 1) * 21 + 8), Ink);
+                for (int i = -1; i < n; i++)
+                {
+                    bool cur = shooter.CurrentIndex == i;
+                    bool owned = i < 0 || shooter.Owns(i);
+                    string key = i < 0 ? "X" : i < PlayerCombat.KeyNames.Length ? PlayerCombat.KeyNames[i] : "";
+                    string name = i < 0 ? "Unarmed" : Weapons.All[i].name;
+                    if (cur) Fill(new Rect(lx, ly + (i + 1) * 21, 238, 20), new Color(.36f, 1, .78f, .18f));
+                    Text(lx + 12, ly + (i + 1) * 21, key, 13, cur ? Mint : new Color(1, 1, 1, .5f));
+                    Text(lx + 40, ly + (i + 1) * 21, name, 14, cur ? Mint : owned ? Color.white : new Color(1, 1, 1, .3f));
+                }
+            }
+
+            // crosshair
+            if (def != null && player.CurrentVehicle == null && Cursor.lockState == CursorLockMode.Locked)
+            {
+                float cx = w / 2, cy = h / 2;
+                float gap = 4 + (shooter.Aiming ? def.aimSpread : def.spread) * 2.2f + shooter.Bloom * 3f;
+                var col = new Color(1, 1, 1, shooter.Aiming ? .95f : .6f);
+                Fill(new Rect(cx - 1, cy - 1, 2, 2), col);
+                Fill(new Rect(cx - gap - 8, cy - 1, 8, 2), col);
+                Fill(new Rect(cx + gap, cy - 1, 8, 2), col);
+                Fill(new Rect(cx - 1, cy - gap - 8, 2, 8), col);
+                Fill(new Rect(cx - 1, cy + gap, 2, 8), col);
+                if (Time.time < combat.HitMarkerUntil)
+                {
+                    var hc = combat.HitWasKill ? Blood : Color.white;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float sx = (i & 1) == 0 ? -1 : 1, sy = (i & 2) == 0 ? -1 : 1;
+                        for (int k = 0; k < 4; k++) Fill(new Rect(cx + sx * (7 + k * 2) - 1, cy + sy * (7 + k * 2) - 1, 3, 3), hc);
+                    }
+                }
+            }
+
+            if (Time.time < s_ToastUntil && s_Toast != null)
+            {
+                Fill(new Rect(w / 2 - 180, h * 0.25f, 360, 40), Ink);
+                Text(w / 2 - 162, h * 0.25f + 8, s_Toast, 17, Gold);
+            }
         }
     }
 }

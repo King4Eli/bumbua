@@ -25,6 +25,78 @@ namespace Bumbua
         public float SpeedKmh => (m_Body.isKinematic && m_Traffic != null ? m_Traffic.CurrentSpeed : m_Body.linearVelocity.magnitude) * 3.6f;
         public float Condition { get; private set; } = 1f;
         public Rigidbody Body => m_Body;
+        /// <summary>Exploded and burnt out: can't be driven or entered.</summary>
+        public bool Wrecked { get; private set; }
+        bool m_Detonating;
+        float m_BurnUntil, m_FxTimer;
+        static Material s_Burnt;
+
+        /// <summary>Bullet / blast damage. At zero condition the car catches fire and explodes shortly after.</summary>
+        public void TakeDamage(float amount, Team source)
+        {
+            if (Wrecked || m_Detonating || amount <= 0) return;
+            Condition = Mathf.Clamp01(Condition - amount / 700f);
+            if (Condition <= 0f) StartCoroutine(Detonate(amount > 300f ? Random.Range(0.05f, 0.25f) : Random.Range(0.6f, 1.6f)));
+        }
+
+        System.Collections.IEnumerator Detonate(float delay)
+        {
+            m_Detonating = true;
+            float end = Time.time + delay;
+            while (Time.time < end)
+            {
+                EngineFire(0.6f);
+                yield return null;
+            }
+            Wrecked = true;
+            BecomePhysical();
+            ReleaseControl();
+            Explosion.Spawn(transform.TransformPoint(new Vector3(0, 0.8f, 0.6f)), 8f, 240f, gameObject, Team.Civilian);
+            m_Body.AddForce(Vector3.up * m_Body.mass * Random.Range(5f, 8f), ForceMode.Impulse);
+            m_Body.AddTorque(Random.onUnitSphere * m_Body.mass * 2f, ForceMode.Impulse);
+            if (s_Burnt == null) s_Burnt = WeaponModels.Lit("BurntCar", new Color(0.035f, 0.032f, 0.03f), 0.12f, 0.3f);
+            foreach (var r in GetComponentsInChildren<MeshRenderer>())
+            {
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++) mats[i] = s_Burnt;
+                r.sharedMaterials = mats;
+            }
+            m_BurnUntil = Time.time + Random.Range(18f, 30f);
+            Condition = 0;
+        }
+
+        void EngineFire(float intensity)
+        {
+            m_FxTimer -= Time.deltaTime;
+            if (m_FxTimer > 0) return;
+            m_FxTimer = 0.045f;
+            Vector3 p = transform.TransformPoint(new Vector3(Random.Range(-0.5f, 0.5f), 1.0f, Random.Range(0.6f, 1.6f)));
+            Fx.Emit(FxKind.Fire, p, Vector3.up * Random.Range(1.5f, 3f) + Random.insideUnitSphere * 0.5f, Random.Range(0.4f, 0.8f),
+                0.5f * intensity, 1.1f * intensity, new Color(7f, 3.2f, 0.9f), new Color(1.5f, 0.3f, 0.04f), 1.5f, 1.5f);
+            if (Random.value < 0.5f)
+                Fx.Emit(FxKind.Smoke, p + Vector3.up * 0.8f, Vector3.up * Random.Range(2f, 3.5f) + Random.insideUnitSphere * 0.6f, Random.Range(3f, 5f),
+                    0.8f, 3.2f, new Color(0.05f, 0.05f, 0.05f, 0.8f), new Color(0.12f, 0.12f, 0.12f, 0f), 0.3f, 0.6f);
+        }
+
+        void LateUpdate()
+        {
+            if (Wrecked)
+            {
+                if (Time.time < m_BurnUntil) EngineFire(1f);
+            }
+            else if (Condition < 0.35f && !m_Detonating)
+            {
+                m_FxTimer -= Time.deltaTime;
+                if (m_FxTimer <= 0)
+                {
+                    m_FxTimer = Mathf.Lerp(0.05f, 0.25f, Condition / 0.35f);
+                    Vector3 p = transform.TransformPoint(new Vector3(Random.Range(-0.4f, 0.4f), 0.95f, 1.5f));
+                    float g = Mathf.Lerp(0.08f, 0.45f, Condition / 0.35f);
+                    Fx.Emit(FxKind.Smoke, p, Vector3.up * 1.6f + Random.insideUnitSphere * 0.4f, 2.5f, 0.3f, 1.6f,
+                        new Color(g, g, g, 0.55f), new Color(g, g, g, 0f), 0.4f, 0.8f);
+                }
+            }
+        }
 
         struct Wheel
         {
@@ -161,6 +233,7 @@ namespace Bumbua
             float bestD = maxDist * maxDist;
             foreach (var v in All)
             {
+                if (v.Wrecked) continue;
                 Vector3 closest = v.transform.TransformPoint(v.DriverExitLocal);
                 float d = Mathf.Min((closest - pos).sqrMagnitude, (v.transform.position - pos).sqrMagnitude);
                 if (d < bestD) { bestD = d; best = v; }
@@ -198,7 +271,7 @@ namespace Bumbua
 
         void Update()
         {
-            if (!PlayerControlled || Time.timeScale == 0) return;
+            if (!PlayerControlled || Wrecked || Time.timeScale == 0) return;
             m_Handbrake = false;
             var kb = Keyboard.current;
             var gp = Gamepad.current;
@@ -296,7 +369,11 @@ namespace Bumbua
         void OnCollisionEnter(Collision c)
         {
             float impact = c.impulse.magnitude / Mathf.Max(1, m_Body.mass);
-            Condition = Mathf.Clamp01(Condition - Mathf.Max(0, impact - 4f) * 0.025f);
+            if (!Wrecked && !m_Detonating)
+            {
+                Condition = Mathf.Clamp01(Condition - Mathf.Max(0, impact - 4f) * 0.02f);
+                if (Condition <= 0f) StartCoroutine(Detonate(Random.Range(1.5f, 3f)));
+            }
             // A real impact turns parked/traffic cars into simulated wrecks.
             if (m_Body.isKinematic && c.relativeVelocity.magnitude > 3.5f && c.rigidbody != null && !c.rigidbody.isKinematic)
                 BecomePhysical();

@@ -34,7 +34,23 @@ namespace Bumbua
             cap.height = 1.8f; cap.radius = 0.32f; cap.center = new Vector3(0, 0.9f, 0);
             var rb = gameObject.AddComponent<Rigidbody>();
             rb.isKinematic = true;
+            m_Health = gameObject.AddComponent<Health>();
+            m_Health.team = Team.Civilian;
+            m_Health.SetMax(45f);
+            m_Health.Died += info => KnockDown(info.force, !info.explosive || Random.value < 0.5f);
+            m_Health.Damaged += _ => m_Panic = 10f;
+            Shooter.Noise += OnNoise;
             NextCorner();
+        }
+
+        Health m_Health;
+
+        void OnDestroy() => Shooter.Noise -= OnNoise;
+
+        void OnNoise(Vector3 pos, float radius, Team team)
+        {
+            if (IsDown || this == null) return;
+            if ((transform.position - pos).sqrMagnitude < radius * radius * 0.5f) m_Panic = Random.Range(6f, 12f);
         }
 
         void NextCorner()
@@ -48,7 +64,7 @@ namespace Bumbua
             if (IsDown) return;
             float dt = Time.deltaTime;
 
-            if (m_IdleTimer > 0)
+            if (m_IdleTimer > 0 && m_Panic <= 0)
             {
                 m_IdleTimer -= dt;
                 m_Anim.speed = 0;
@@ -122,18 +138,28 @@ namespace Bumbua
             if (rb.GetComponent<VehicleController>() == null) return;
             Vector3 v = rb.GetPointVelocity(transform.position + Vector3.up);
             if (v.magnitude < 4f) return;
-            KnockDown(v);
+            m_Health.Damage(new DamageInfo
+            {
+                amount = 1000f, point = transform.position + Vector3.up, direction = v.normalized, source = rb.gameObject,
+                force = v * 0.85f + Vector3.up * Mathf.Min(6f, v.magnitude * 0.3f)
+            });
         }
 
-        public void KnockDown(Vector3 velocity)
+        void KnockDown(Vector3 velocity, bool bleed)
         {
+            if (IsDown) return;
             IsDown = true;
             foreach (var c in GetComponents<Collider>()) Destroy(c);
             var rb = GetComponent<Rigidbody>();
             if (rb != null) Destroy(rb);
             m_Anim.enabled = false;
-            Ragdoll.Activate(gameObject, velocity * 0.85f + Vector3.up * Mathf.Min(6f, velocity.magnitude * 0.3f));
-            Destroy(gameObject, 25f);
+            Ragdoll.Activate(gameObject, velocity);
+            if (bleed)
+            {
+                var hips = new HumanBones(gameObject).Get(HumanBodyBones.Hips);
+                Fx.BloodPool(hips != null ? hips : transform);
+            }
+            Destroy(gameObject, 30f);
         }
     }
 }

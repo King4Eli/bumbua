@@ -39,6 +39,15 @@ namespace Bumbua
             cycle.timeOfDay = 15.8f;
             yield return new WaitForSeconds(2f);
 
+            if (CombatRequested)
+            {
+                File.Delete(Path.Combine(TempDir, "bumbua_combat.txt"));
+                yield return CombatShots(player, hud);
+                File.WriteAllText(Path.Combine(m_Dir, "done.txt"), "ok");
+                Log("done");
+                yield break;
+            }
+
             var pAnim = player.GetComponent<ProceduralHumanAnimator>();
             var bones = new HumanBones(player.gameObject);
             Transform head = bones.Get(HumanBodyBones.Head);
@@ -118,6 +127,182 @@ namespace Bumbua
 
             File.WriteAllText(Path.Combine(m_Dir, "done.txt"), "ok");
             Log("done");
+        }
+
+        static bool CombatRequested => File.Exists(Path.Combine(TempDir, "bumbua_combat.txt"));
+
+        /// <summary>Combat review: weapon poses, firing, blood, a rocket into a car, grenades, hunter AI and the HUD.</summary>
+        IEnumerator CombatShots(PlayerController player, Hud hud)
+        {
+            var combat = player.GetComponent<PlayerCombat>();
+            var shooter = combat.Shooter;
+            combat.enabled = false;
+            player.enabled = false;
+            player.Health.SetMax(100000f);
+            shooter.Holstered = false;
+            Transform pt = player.transform;
+            pt.rotation = Quaternion.LookRotation(Vector3.right); // down the sidewalk, not into the block
+            Vector3 start = pt.position;
+            Vector3 f = pt.forward, r = pt.right;
+            Vector3 chest = start + Vector3.up * 1.4f;
+            var assets = GameAssets.Instance;
+
+            IEnumerator Frame(float seconds, System.Action each = null)
+            {
+                float t = 0;
+                while (t < seconds) { t += Time.deltaTime; each?.Invoke(); yield return null; }
+            }
+            IEnumerator Snap(string n)
+            {
+                Capture(n);
+                for (int i = 0; i < 3; i++) yield return null;
+            }
+            void Cam(Vector3 pos, Vector3 look, float fov)
+            {
+                m_Cam.transform.position = pos;
+                m_Cam.transform.LookAt(look);
+                m_Cam.fieldOfView = fov;
+            }
+
+            // 1. weapon poses (aiming forward), side and over-the-shoulder views
+            string[] posed = { "Assault Rifle", "Pistol", "Pump Shotgun", "Sniper Rifle", "Minigun", "Rocket Launcher", "Railgun", "Light Machine Gun" };
+            foreach (var name in posed)
+            {
+                int idx = System.Array.FindIndex(Weapons.All, w => w.name == name);
+                shooter.Equip(idx);
+                shooter.Aiming = true;
+                shooter.AimPoint = chest + f * 25f;
+                yield return Frame(0.6f, () => Cam(chest + r * 2.2f + f * 0.4f, chest + f * 0.3f, 40f));
+                yield return Snap("c01_pose_" + name.Replace(" ", ""));
+                yield return null;
+            }
+            shooter.Equip(System.Array.FindIndex(Weapons.All, w => w.name == "Assault Rifle"));
+            shooter.Aiming = true;
+            yield return Frame(0.5f, () => Cam(chest - f * 1.6f + r * 0.65f + Vector3.up * 0.15f, chest + f * 20f, 50f));
+            yield return Snap("c02_over_shoulder");
+            shooter.Aiming = false;
+            yield return Frame(0.5f, () => Cam(chest + r * 2.4f + f * 1.2f, chest, 40f));
+            yield return Snap("c03_low_ready");
+
+            // 2. hunters in front: shoot one with the rifle
+            Vector3 front = start + f * 14f;
+            var prefabs = assets.pedestrianPrefabs;
+            var layout = GameBootstrap.Layout;
+            var victims = new System.Collections.Generic.List<Hunter>();
+            for (int i = 0; i < 3; i++)
+            {
+                var h = Hunter.Spawn(prefabs[i % prefabs.Length], front + r * (i - 1) * 3f, layout, player, 1);
+                h.enabled = false; // stand still for the shot
+                victims.Add(h);
+            }
+            yield return Frame(0.5f);
+            var target = victims[1];
+            shooter.Aiming = true;
+            shooter.Trigger = true;
+            int frames = 0;
+            yield return Frame(0.35f, () =>
+            {
+                shooter.AimPoint = target.transform.position + Vector3.up * 1.3f;
+                Cam(chest - f * 1.6f + r * 0.65f + Vector3.up * 0.15f, target.transform.position + Vector3.up * 1.2f, 45f);
+                if (++frames == 5) Capture("c04_firing");
+            });
+            yield return Frame(0.4f, () => shooter.AimPoint = target.transform.position + Vector3.up * 1.3f);
+            shooter.Trigger = false;
+            Log($"rifle target dead {target.IsDown} hp {(target.Health != null ? target.Health.Current : -1)} kills {combat.Kills} mag {shooter.Mag} lastShot {Time.time - shooter.LastShotTime:0.00}s ago blocker {shooter.LastBlocker} player {pt.position} target {target.transform.position}");
+            yield return Frame(2.5f, () => Cam(front + r * 3.5f + f * -2f + Vector3.up * 1.8f, front, 50f));
+            yield return Snap("c05_blood_ragdoll");
+
+            // shotgun the second one up close for spray
+            shooter.Equip(System.Array.FindIndex(Weapons.All, w => w.name == "Pump Shotgun"));
+            yield return Frame(0.4f);
+            var t2 = victims[0];
+            shooter.AimPoint = t2.transform.position + Vector3.up * 1.2f;
+            shooter.Trigger = true;
+            frames = 0;
+            yield return Frame(0.25f, () =>
+            {
+                shooter.AimPoint = t2.transform.position + Vector3.up * 1.2f;
+                Cam(t2.transform.position + Vector3.up * 1.5f + r * 3f + f * 1.5f, t2.transform.position + Vector3.up * 1.0f, 45f);
+                if (++frames == 4) Capture("c06_shotgun_hit");
+            });
+            shooter.Trigger = false;
+            yield return Frame(1.5f);
+
+            // 3. rocket into a car
+            Vector3 carPos = start + f * 30f + r * 6f;
+            carPos.y = 0.05f;
+            var car = VehicleController.Create(assets.carPrefab, assets.carPaints[1], carPos, Quaternion.LookRotation(r));
+            yield return Frame(0.6f);
+            shooter.Equip(System.Array.FindIndex(Weapons.All, w => w.name == "Rocket Launcher"));
+            shooter.AimPoint = carPos + Vector3.up * 0.8f;
+            yield return Frame(0.5f, () => shooter.AimPoint = carPos + Vector3.up * 0.8f);
+            shooter.Trigger = true;
+            Vector3 side = chest - f * 4f + r * 1.5f + Vector3.up * 1.2f;
+            frames = 0;
+            yield return Frame(0.25f, () => { Cam(side, carPos, 55f); if (++frames == 6) Capture("c07_rocket_flight"); });
+            shooter.Trigger = false;
+            float waited = 0;
+            while (car != null && !car.Wrecked && waited < 3f) { waited += Time.deltaTime; Cam(side, carPos, 55f); yield return null; }
+            Log($"car wrecked {(car != null && car.Wrecked)} after {waited:0.00}s");
+            yield return Frame(0.12f, () => Cam(side, carPos, 55f));
+            yield return Snap("c08_explosion");
+            yield return Frame(1.2f, () => Cam(side, carPos, 55f));
+            yield return Snap("c09_explosion_smoke");
+            yield return Frame(3f, () => Cam(chest - f * 2f + r * 3f + Vector3.up * 1.5f, car != null ? car.transform.position : carPos, 45f));
+            yield return Snap("c10_wreck_burning");
+
+            // 4. grenade at the last hunter
+            shooter.Equip(System.Array.FindIndex(Weapons.All, w => w.mode == FireMode.Thrown));
+            var t3 = victims[2];
+            shooter.AimPoint = t3.transform.position;
+            shooter.Aiming = true;
+            yield return Frame(0.4f);
+            shooter.Trigger = true;
+            yield return Frame(0.2f);
+            shooter.Trigger = false;
+            yield return Frame(2.75f, () => Cam(front + r * 8f - f * 6f + Vector3.up * 3f, t3.transform.position, 55f));
+            yield return Snap("c11_grenade_blast");
+            Log($"grenade target dead {t3 == null || t3.IsDown}");
+            yield return Frame(2f);
+
+            // 5. live hunter AI: spawn a ring at 35-45 m and watch them close in and shoot
+            shooter.Aiming = false;
+            var mgr = new GameObject("Hunters").AddComponent<HunterManager>();
+            mgr.Init(layout, assets, player);
+            var live = new System.Collections.Generic.List<Hunter>();
+            for (int i = 0; i < 5; i++)
+            {
+                float ang = i * 72f * Mathf.Deg2Rad;
+                Vector3 p = start + new Vector3(Mathf.Cos(ang), 0, Mathf.Sin(ang)) * Random.Range(35f, 45f);
+                // snap onto the nearest street like the real spawner
+                float Road(float c) => layout.RoadCenter(Mathf.Clamp(Mathf.RoundToInt((c - layout.RoadCenter(0)) / layout.Pitch), 0, layout.blocks));
+                float rx = Road(p.x), rz = Road(p.z);
+                if (Mathf.Abs(rx - p.x) < Mathf.Abs(rz - p.z)) p.x = rx; else p.z = rz;
+                p.y = layout.GroundHeight(p);
+                live.Add(Hunter.Spawn(prefabs[(i + 3) % prefabs.Length], p, layout, player, 3));
+            }
+            float hp0 = player.Health.Current;
+            for (int k = 0; k < 6; k++)
+            {
+                string line = $"t={k * 1.5f:0.0}s";
+                foreach (var h in live)
+                    if (h != null && !h.IsDown) line += $"  {Vector3.Distance(h.transform.position, start):0.0}m";
+                Log(line + $"  playerHP lost {hp0 - player.Health.Current:0}");
+                if (k == 2) foreach (var h in live) if (h != null && !h.IsDown) Log("   " + h.DebugState);
+                yield return Frame(1.5f, () => Cam(start + new Vector3(-18f, 22f, -18f), start, 55f));
+                if (k == 3) Capture("c12_hunters_closing");
+            }
+            yield return Frame(0.1f, () => Cam(start - f * 4f + Vector3.up * 2.2f, start + f * 10f, 60f));
+
+            // 6. HUD
+            combat.enabled = true;
+            player.enabled = true;
+            if (hud != null) hud.enabled = true;
+            m_Cam.GetComponent<ThirdPersonCamera>().enabled = true;
+            shooter.Equip(System.Array.FindIndex(Weapons.All, w => w.name == "SMG"));
+            yield return Frame(1.5f);
+            yield return Snap("c13_hud");
+            Log($"final playerHP lost {hp0 - player.Health.Current:0}  hunters alive {mgr.Alive}");
         }
 
         IEnumerator Shot(string name, Vector3 pos, Vector3 look, float fov, float settle = 2.5f)

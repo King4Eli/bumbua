@@ -50,6 +50,17 @@ namespace Bumbua
             return copy;
         }
 
+        [Header("Combat (optional: generated at runtime when missing)")]
+        public Material fxFireMaterial;
+        public Material fxSparkMaterial;
+        public Material fxSmokeMaterial;
+        public Material fxBloodMaterial;
+        public Material decalBloodMaterial;
+        public Material decalScorchMaterial;
+        public Material decalBulletMaterial;
+        public Material gunMetalMaterial;
+        public Material gunPolymerMaterial;
+
         [Header("Terrain")]
         public TerrainLayer[] terrainLayers;
 

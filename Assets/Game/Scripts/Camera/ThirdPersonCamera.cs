@@ -18,6 +18,27 @@ namespace Bumbua
         public Vector3 carPivot = new Vector3(0f, 1.6f, 0f);
 
         float m_Yaw, m_Pitch = 10f, m_Distance, m_Zoom = 1f, m_IdleTimer;
+        float m_Aim, m_AimFov = 50f, m_Kick, m_KickYaw;
+        bool m_AimWanted;
+        static float s_Trauma;
+
+        /// <summary>Over-the-shoulder aim mode with a narrower field of view (sniper scopes zoom further).</summary>
+        public void SetAim(bool aiming, float fov)
+        {
+            m_AimWanted = aiming;
+            if (aiming) m_AimFov = fov;
+        }
+
+        /// <summary>Weapon recoil: part of the kick stays (the player pulls down to compensate), part recovers.</summary>
+        public void Recoil(float pitch, float yaw)
+        {
+            m_Pitch -= pitch * 0.3f;
+            m_Kick += pitch * 0.7f;
+            m_KickYaw += yaw;
+        }
+
+        /// <summary>Adds camera shake (0..1+), e.g. from explosions.</summary>
+        public static void Shake(float amount) => s_Trauma = Mathf.Clamp(s_Trauma + amount, 0f, 1.5f);
         bool m_VehicleMode;
         Vector3 m_SmoothedPivot;
         Rigidbody m_TargetBody;
@@ -59,11 +80,15 @@ namespace Bumbua
             }
             if (mouse != null) m_Zoom = Mathf.Clamp(m_Zoom - mouse.scroll.ReadValue().y * 0.0015f, 0.45f, 2.2f);
 
-            look *= LookScale;
+            look *= LookScale * Mathf.Lerp(1f, Mathf.Clamp(m_AimFov / 58f, 0.25f, 1f), m_Aim);
             m_Yaw += look.x;
             m_Pitch = Mathf.Clamp(m_Pitch - look.y, -35f, 70f);
 
             float dt = Time.deltaTime;
+            m_Aim = Mathf.MoveTowards(m_Aim, m_AimWanted && !m_VehicleMode ? 1f : 0f, dt * 6f);
+            m_Kick = Mathf.Lerp(m_Kick, 0f, 1 - Mathf.Exp(-dt * 12f));
+            m_KickYaw = Mathf.Lerp(m_KickYaw, 0f, 1 - Mathf.Exp(-dt * 12f));
+            s_Trauma = Mathf.MoveTowards(s_Trauma, 0f, dt * 1.2f);
             if (m_VehicleMode)
             {
                 // auto-recentre behind the car when the player isn't steering the camera
@@ -79,14 +104,18 @@ namespace Bumbua
                 }
             }
 
-            Quaternion rot = Quaternion.Euler(m_Pitch, m_Yaw, 0);
-            Vector3 pivotOffset = m_VehicleMode ? carPivot : footPivot;
+            float shake = s_Trauma * s_Trauma;
+            float t = Time.time * 22f;
+            Quaternion rot = Quaternion.Euler(m_Pitch - m_Kick + (Mathf.PerlinNoise(t, 1.3f) - 0.5f) * 6f * shake,
+                                              m_Yaw + m_KickYaw + (Mathf.PerlinNoise(2.7f, t) - 0.5f) * 6f * shake,
+                                              (Mathf.PerlinNoise(t, 5.1f) - 0.5f) * 4f * shake);
+            Vector3 pivotOffset = m_VehicleMode ? carPivot : Vector3.Lerp(footPivot, new Vector3(0.62f, 1.58f, 0f), m_Aim);
             Vector3 rawPivot = target.position + Vector3.up * pivotOffset.y + (Quaternion.Euler(0, m_Yaw, 0) * Vector3.right) * pivotOffset.x;
             float follow = m_VehicleMode ? 18f : 14f;
             m_SmoothedPivot = Vector3.Lerp(m_SmoothedPivot, rawPivot, 1 - Mathf.Exp(-dt * follow));
             if ((m_SmoothedPivot - rawPivot).sqrMagnitude > 25f) m_SmoothedPivot = rawPivot;
 
-            float wantDist = (m_VehicleMode ? carDistance : footDistance) * m_Zoom;
+            float wantDist = m_VehicleMode ? carDistance * m_Zoom : Mathf.Lerp(footDistance * m_Zoom, 1.45f, m_Aim);
             Vector3 dir = rot * Vector3.back;
             float dist = wantDist;
             if (Physics.SphereCast(m_SmoothedPivot, 0.25f, dir, out var hit, wantDist, Layers.MaskCameraCollision, QueryTriggerInteraction.Ignore))
@@ -100,8 +129,8 @@ namespace Bumbua
             if (cam != null)
             {
                 float speed = m_VehicleMode && m_TargetBody != null ? m_TargetBody.linearVelocity.magnitude : 0f;
-                float targetFov = 58f + Mathf.Clamp01(speed / 50f) * 14f;
-                cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, 1 - Mathf.Exp(-dt * 3f));
+                float targetFov = Mathf.Lerp(58f + Mathf.Clamp01(speed / 50f) * 14f, m_AimFov, m_Aim);
+                cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, 1 - Mathf.Exp(-dt * (m_Aim > 0.01f ? 14f : 3f)));
             }
         }
     }

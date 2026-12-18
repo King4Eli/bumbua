@@ -1,0 +1,57 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 48367d5f713fe2b48b13bcb27dfcfc82, type: 3}
+  m_Name: GameAssets
+  m_EditorClassIdentifier: Assembly-CSharp::Bumbua.GameAssets
+  playerPrefab: {fileID: 919132149155446097, guid: 2195e51a46dbeea45b3fe015659a4ab9, type: 3}
+  pedestrianPrefabs:
+  - {fileID: 919132149155446097, guid: 272de8df0489a15489b2c7184cb485e6, type: 3}
+  - {fileID: 919132149155446097, guid: 14d834692c3d26947bec78cde1c2b0b0, type: 3}
+  - {fileID: 919132149155446097, guid: 0a50469a50169cf42b414395619375d9, type: 3}
+  - {fileID: 919132149155446097, guid: a22cbec08ffcec24c9795f33a49af05c, type: 3}
+  - {fileID: 919132149155446097, guid: 742df1c38af715c44927ffd553bce457, type: 3}
+  - {fileID: 919132149155446097, guid: 9b3d1e67bf5a95b4893a3953bbf309bd, type: 3}
+  - {fileID: 919132149155446097, guid: fa7497e74a7155449ac3f77195463d60, type: 3}
+  - {fileID: 919132149155446097, guid: 378b170d0833f364c83aa05e43e326a8, type: 3}
+  - {fileID: 919132149155446097, guid: d6f24a884e3b7fb49b2b89353d0b2232, type: 3}
+  carPrefab: {fileID: 919132149155446097, guid: a676c582cf709594c859cc79236d8eb2, type: 3}
+  carPaints:
+  - {fileID: 2100000, guid: 0e21acbc4b51a554bb2c7f59de34baff, type: 2}
+  - {fileID: 2100000, guid: 83ebb1ffb1349ad4ba836e0cf5a32c8a, type: 2}
+  - {fileID: 2100000, guid: e41f0dd78a20b28428ab7020b3462b2a, type: 2}
+  - {fileID: 2100000, guid: 1fc6fb1e12699a9409588eefb75caca4, type: 2}
+  - {fileID: 2100000, guid: 1bc487e26ff8c3447b99be6648bbf0f8, type: 2}
+  - {fileID: 2100000, guid: a2dc189ea58ef634383e51261f516e81, type: 2}
+  - {fileID: 2100000, guid: 56efb56b6ce0540438c61e13077ee47c, type: 2}
+  - {fileID: 2100000, guid: 0b1ebeaf65b664447bdcaa421e226c17, type: 2}
+  facadeMaterials:
+  - {fileID: 2100000, guid: bb413f890a9682b45b67d0e25ffc25c0, type: 2}
+  - {fileID: 2100000, guid: 47617a003080065438104cf327ecb65b, type: 2}
+  - {fileID: 2100000, guid: 9cad757dbc6c38f4eabb6c160e81aa4f, type: 2}
+  - {fileID: 2100000, guid: eaa6ad0d658934b4bb2bf8890c7a75a6, type: 2}
+  roofMaterial: {fileID: 2100000, guid: 1b6a15b175432d243aea484b42cf8186, type: 2}
+  roadMaterial: {fileID: 2100000, guid: 3c01ca7d673b34c45bb60cf0acd25370, type: 2}
+  intersectionMaterial: {fileID: 2100000, guid: ae69e1066b0bea54dac69216a849a2f3, type: 2}
+  sidewalkMaterial: {fileID: 2100000, guid: 4ed8e523dd987e54890f2c12f133506f, type: 2}
+  curbMaterial: {fileID: 2100000, guid: d9ff849160d4bb74da4526d62affa1c5, type: 2}
+  crosswalkMaterial: {fileID: 2100000, guid: 252a20c28c3d2c04990c7040bc9f3075, type: 2}
+  grassMaterial: {fileID: 2100000, guid: fe42c11be89520949a8fe5288dad3c0f, type: 2}
+  lampPoleMaterial: {fileID: 2100000, guid: 8c6552c6da7ddfa4d9d63caf014ceec6, type: 2}
+  lampHeadMaterial: {fileID: 2100000, guid: 014884b1e59b4034c884d6c8b1aa8ead, type: 2}
+  trunkMaterial: {fileID: 2100000, guid: 40ef8c33fccddab4dac1b754ba98d6e0, type: 2}
+  leavesMaterial: {fileID: 2100000, guid: 4618a8d3be47411449a0c4f02c9a3956, type: 2}
+  rooftopMaterial: {fileID: 2100000, guid: 11b18ebca3dabb84b9a3e2b849775338, type: 2}
+  terrainLayers:
+  - {fileID: 8574412962073106934, guid: dc0686426de014e46b870afa26e5935f, type: 2}
+  - {fileID: 8574412962073106934, guid: 89e4fe5c188800245bd175a39735311d, type: 2}
+  skinDiffusionProfile: {fileID: 11400000, guid: 404820c4cf36ad944862fa59c56064f0, type: 2}
+  foliageDiffusionProfile: {fileID: 11400000, guid: 2384dbf2c1c420f45a792fbc315fbfb1, type: 2}

@@ -37,6 +37,14 @@ namespace Bumbua.EditorTools
             EditorUtility.DisplayDialog("Bumbua", "Project setup complete. Open Assets/Game/Scenes/Main.unity and press Play.", "OK");
         }
 
+        /// <summary>Opens the Main scene and enters Play mode (used to launch the game from the command line).</summary>
+        [MenuItem("Tools/Bumbua/Open Main Scene and Play", priority = 1)]
+        public static void OpenAndPlay()
+        {
+            EditorSceneManager.OpenScene(Root + "/Scenes/Main.unity");
+            EditorApplication.isPlaying = true;
+        }
+
         public static void RunBatch()
         {
             try { Setup(); }
@@ -151,6 +159,11 @@ namespace Bumbua.EditorTools
             AssetDatabase.SaveAssets();
 
             GraphicsSettings.defaultRenderPipeline = asset;
+
+            // GPU Resident Drawer needs DOTS-instancing variants kept in player builds ("BatchRendererGroup Variants" = Keep All).
+            var gs = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset")[0]);
+            var brg = gs.FindProperty("m_BrgStripping");
+            if (brg != null) { brg.intValue = 2; gs.ApplyModifiedPropertiesWithoutUndo(); }
             int current = QualitySettings.GetQualityLevel();
             for (int i = 0; i < QualitySettings.names.Length; i++)
             {
@@ -160,7 +173,8 @@ namespace Bumbua.EditorTools
             QualitySettings.SetQualityLevel(QualitySettings.names.Length - 1, false);
 
             // Make sure HDRP global settings exist (internal API).
-            var ensure = typeof(HDRenderPipelineGlobalSettings).GetMethod("Ensure", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+            var gsType = typeof(HDRenderPipelineAsset).Assembly.GetType("UnityEngine.Rendering.HighDefinition.HDRenderPipelineGlobalSettings");
+            var ensure = gsType?.GetMethod("Ensure", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
             try { ensure?.Invoke(null, new object[] { true }); } catch (Exception e) { Debug.LogWarning("HDRP global settings: " + e.Message); }
             return asset;
         }
@@ -391,6 +405,12 @@ namespace Bumbua.EditorTools
                     if (!cache.TryGetValue(e.name, out var mat))
                     {
                         mat = SaveMat(CharacterMaterial(e, skin), GenMat + "/Characters");
+                        if (e.kind == "skin" && skin != null)
+                        {
+                            HDMaterial.SetDiffusionProfile(mat, skin);
+                            HDMaterial.ValidateMaterial(mat);
+                            EditorUtility.SetDirty(mat);
+                        }
                         cache[e.name] = mat;
                     }
                     imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), e.name), mat);
@@ -451,7 +471,7 @@ namespace Bumbua.EditorTools
                     var mask = PackMask(e.specular, true, 0.32f, 0.35f);
                     m = Lit(e.name, Color.white, albedo, normal, mask, 0.42f, 0f, 0.6f);
                     m.SetMaterialType(MaterialId.LitSSS);
-                    if (skinProfile != null) HDMaterial.SetDiffusionProfile(m, skinProfile);
+                    // diffusion profile is assigned after the material is saved (needs a persistent asset)
                     m.SetFloat("_SubsurfaceMask", 1f);
                     HDMaterial.ValidateMaterial(m);
                     break;

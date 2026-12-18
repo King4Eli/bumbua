@@ -22,6 +22,8 @@ namespace Bumbua
             m_Layout = layout;
             m_Bx = bx; m_Bz = bz; m_Corner = corner; m_Clockwise = clockwise;
             m_Anim = GetComponent<ProceduralHumanAnimator>();
+            var animator = GetComponentInChildren<Animator>();
+            if (animator != null) animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
             m_BaseSpeed = Random.Range(1.1f, 1.55f);
             m_Speed = m_BaseSpeed;
             gameObject.layer = Layers.Pedestrians;

@@ -9,6 +9,12 @@
       "specular": "Textures/mindfront_skin_male_african_middleage/skin_male_african_middleage_SPEC.png"
     },
     {
+      "name": "eyebrows__eyebrow006",
+      "kind": "eyebrows",
+      "albedo": "Textures/eyebrow006/eyebrow006.png",
+      "bumpTexture": "Textures/eyebrow006/eyebrow006.png"
+    },
+    {
       "name": "eyelashes__eyelashes02",
       "kind": "eyelashes",
       "albedo": "Textures/eyelashes02/eyelashes02.png"
@@ -24,10 +30,6 @@
       "albedo": "Textures/male_casualsuit04/male_casualsuit04_diffuse.png",
       "normal": "Textures/male_casualsuit04/male_casualsuit04_normal.png",
       "ao": "Textures/male_casualsuit04/male_casualsuit04_ao.png"
-    },
-    {
-      "name": "eyebrows__mindfront_eyebrows_07",
-      "kind": "eyebrows"
     },
     {
       "name": "clothes__shoes01",

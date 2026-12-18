@@ -8,6 +8,12 @@
       "normal": "Textures/toigo_light_skin_male_bronze/Aksel_Skin_NRM.png"
     },
     {
+      "name": "eyebrows__eyebrow005",
+      "kind": "eyebrows",
+      "albedo": "Textures/eyebrow005/eyebrow005.png",
+      "bumpTexture": "Textures/eyebrow005/eyebrow005.png"
+    },
+    {
       "name": "eyelashes__eyelashes02",
       "kind": "eyelashes",
       "albedo": "Textures/eyelashes02/eyelashes02.png"
@@ -23,10 +29,6 @@
       "albedo": "Textures/male_worksuit01/male_worksuit01_diffuse.png",
       "normal": "Textures/male_worksuit01/male_worksuit01_normal.png",
       "ao": "Textures/male_worksuit01/male_worksuit01_ao.png"
-    },
-    {
-      "name": "eyebrows__mindfront_eyebrows_05",
-      "kind": "eyebrows"
     },
     {
       "name": "hair__short02",

@@ -16,6 +16,7 @@ namespace Bumbua
         public float minutesPerGameDay = 48f;
         public float maxSunElevation = 64f;
         public float sunLux = 110000f, moonLux = 0.8f;
+        public bool paused;
 
         public Light Sun { get; private set; }
         public Light Moon { get; private set; }
@@ -56,7 +57,7 @@ namespace Bumbua
         void Update()
         {
             var kb = Keyboard.current;
-            float speed = m_TimeScale;
+            float speed = paused ? 0f : m_TimeScale;
             if (kb != null)
             {
                 if (kb.tKey.isPressed) speed *= 60f;
@@ -89,8 +90,8 @@ namespace Bumbua
             // Emissive intensities are in nits (cd/m^2); exposure adapts so they read correctly day & night.
             if (m_WindowMats != null)
                 foreach (var m in m_WindowMats)
-                    if (m != null) m.SetColor("_EmissiveColor", Color.white * Mathf.Lerp(0f, 60f, NightFactor));
-            if (m_LampMat != null) m_LampMat.SetColor("_EmissiveColor", new Color(1f, 0.82f, 0.6f) * Mathf.Lerp(0f, 12000f, NightFactor));
+                    if (m != null) m.SetColor("_EmissiveColor", Color.white * Mathf.Lerp(0f, 7f, NightFactor));
+            if (m_LampMat != null) m_LampMat.SetColor("_EmissiveColor", new Color(1f, 0.82f, 0.6f) * Mathf.Lerp(0f, 6000f, NightFactor));
         }
     }
 }

@@ -12,10 +12,21 @@ namespace Bumbua
     {
         public readonly CityLayout layout;
         public readonly List<Vector3> lampHeads = new List<Vector3>();
+        /// <summary>Every material with lit-window emission (driven by the day/night cycle).</summary>
+        public readonly List<Material> windowMaterials = new List<Material>();
+        Material[][] m_Facades;
+
+        static readonly Color[][] s_Tints =
+        {
+            new[] { new Color(0.8f, 0.95f, 1.15f), new Color(0.9f, 1.05f, 0.95f), new Color(1.15f, 1.0f, 0.85f) }, // glass office
+            new[] { Color.white, new Color(1.2f, 1.05f, 0.95f), new Color(0.72f, 0.68f, 0.68f) },                 // brick
+            new[] { Color.white, new Color(1.1f, 1.0f, 0.86f), new Color(0.8f, 0.85f, 0.9f) },                   // concrete
+            new[] { Color.white, new Color(0.62f, 0.65f, 0.7f), new Color(1.05f, 1.0f, 0.9f) },                  // modern panel
+        };
         readonly GameAssets m_Assets;
         readonly System.Random m_Rng;
         readonly Transform m_Root;
-        Mesh m_LampMesh, m_TreeMesh;
+        Mesh m_LampMesh, m_TreeMesh, m_SignalMesh, m_BenchMesh, m_BinMesh, m_HydrantMesh;
 
         const float BayW = 3.2f, FloorH = 3.6f, Bays = 8f;
 
@@ -34,9 +45,26 @@ namespace Bumbua
 
         public void Build()
         {
+            // tinted facade variants for visual variety (all share textures)
+            var src = m_Assets.facadeMaterials;
+            m_Facades = new Material[src.Length][];
+            for (int i = 0; i < src.Length; i++)
+            {
+                m_Facades[i] = new Material[3];
+                for (int k = 0; k < 3; k++)
+                {
+                    var m = new Material(src[i]) { name = src[i].name + "_" + k };
+                    m.SetColor("_BaseColor", s_Tints[Mathf.Min(i, s_Tints.Length - 1)][k]);
+                    m_Facades[i][k] = m;
+                    windowMaterials.Add(m);
+                }
+            }
+            if (m_Assets.storefrontMaterial != null) windowMaterials.Add(m_Assets.storefrontMaterial);
             m_LampMesh = BuildLampMesh();
+            BuildPropMeshes();
             m_TreeMesh = BuildTreeMesh();
             BuildRoads();
+            BuildTrafficSignals();
             for (int bx = 0; bx < layout.blocks; bx++)
             for (int bz = 0; bz < layout.blocks; bz++)
                 BuildBlock(bx, bz);
@@ -133,6 +161,7 @@ namespace Bumbua
             layout.isPark[bx, bz] = park;
 
             BuildLamps(r, blockRoot);
+            BuildFurniture(r, blockRoot);
             if (!park && R() < 0.5f) BuildStreetTrees(r, blockRoot);
 
             float inset = layout.sidewalkWidth + 0.5f;
@@ -166,13 +195,16 @@ namespace Bumbua
             height = floors * FloorH;
             Vector2 c = parcel.center;
 
-            Material facade;
-            var f = m_Assets.facadeMaterials;
-            if (tallness > 0.4f) facade = f[R() < 0.6f ? 0 : 3];
-            else if (tallness > 0.15f) facade = f[R() < 0.5f ? 2 : (R() < 0.5f ? 1 : 3)];
-            else facade = f[R() < 0.6f ? 1 : 2];
+            int style;
+            if (tallness > 0.4f) style = R() < 0.6f ? 0 : 3;
+            else if (tallness > 0.15f) style = R() < 0.5f ? 2 : (R() < 0.5f ? 1 : 3);
+            else style = R() < 0.6f ? 1 : 2;
+            Material facade = m_Facades[style][m_Rng.Next(3)];
+            float uFacade = BayW * m_Rng.Next(8);   // shift the window / lit-room pattern per building
+            float uShop = 3.2f * m_Rng.Next(4);     // different shop sequence per building
 
-            var mb = new MeshBuilder(3);
+            // submeshes: 0 facade, 1 roof, 2 rooftop concrete, 3 storefront, 4 trim
+            var mb = new MeshBuilder(5);
             var go = new GameObject("Building");
             go.layer = Layers.World;
             go.isStatic = true;
@@ -180,8 +212,27 @@ namespace Bumbua
 
             // stepped tiers for tall towers
             int tiers = height > 80f ? (R() < 0.6f ? 3 : 2) : (height > 40f && R() < 0.5f ? 2 : 1);
-            float y0 = layout.curbHeight;
+            const float ShopH = 4.8f;
+            bool shops = m_Assets.storefrontMaterial != null && (tallness > 0.08f || R() < 0.45f);
+            float y0 = shops ? ShopH : layout.curbHeight;
+            float facadeOrigin = shops ? ShopH : 0f;
             float tierW = w, tierD = d;
+            if (shops)
+            {
+                float sx0 = c.x - w * 0.5f, sx1 = c.x + w * 0.5f, sz0 = c.y - d * 0.5f, sz1 = c.y + d * 0.5f;
+                Vector3 sup = new Vector3(0, ShopH, 0);
+                float su = uShop;
+                su = mb.Wall(3, new Vector3(sx0, 0, sz0), new Vector3(sx1, 0, sz0), sup, su, 12.8f, ShopH);
+                su = mb.Wall(3, new Vector3(sx1, 0, sz0), new Vector3(sx1, 0, sz1), sup, su, 12.8f, ShopH);
+                su = mb.Wall(3, new Vector3(sx1, 0, sz1), new Vector3(sx0, 0, sz1), sup, su, 12.8f, ShopH);
+                mb.Wall(3, new Vector3(sx0, 0, sz1), new Vector3(sx0, 0, sz0), sup, su, 12.8f, ShopH);
+                // ledge between the shops and the upper floors
+                const float o = 0.28f;
+                mb.Box(4, 4, new Vector3(sx0 - o, ShopH - 0.1f, sz0 - o), new Vector3(sx1 + o, ShopH + 0.3f, sz1 + o), 2f, true);
+                var shopCol = go.AddComponent<BoxCollider>();
+                shopCol.center = new Vector3(c.x, ShopH * 0.5f, c.y);
+                shopCol.size = new Vector3(w, ShopH, d);
+            }
             for (int t = 0; t < tiers; t++)
             {
                 float frac = tiers == 1 ? 1f : tiers == 2 ? (t == 0 ? 0.6f : 0.4f) : (t == 0 ? 0.5f : t == 1 ? 0.3f : 0.2f);
@@ -189,18 +240,20 @@ namespace Bumbua
                 float y1 = y0 + tierFloors * FloorH;
                 float x0 = c.x - tierW * 0.5f, x1 = c.x + tierW * 0.5f, z0 = c.y - tierD * 0.5f, z1 = c.y + tierD * 0.5f;
                 Vector3 up = new Vector3(0, y1 - y0, 0);
-                float u = 0;
-                u = mb.Wall(0, new Vector3(x0, y0, z0), new Vector3(x1, y0, z0), up, u, BayW * Bays, FloorH * Bays);
-                u = mb.Wall(0, new Vector3(x1, y0, z0), new Vector3(x1, y0, z1), up, u, BayW * Bays, FloorH * Bays);
-                u = mb.Wall(0, new Vector3(x1, y0, z1), new Vector3(x0, y0, z1), up, u, BayW * Bays, FloorH * Bays);
-                mb.Wall(0, new Vector3(x0, y0, z1), new Vector3(x0, y0, z0), up, u, BayW * Bays, FloorH * Bays);
+                float u = uFacade;
+                u = mb.Wall(0, new Vector3(x0, y0, z0), new Vector3(x1, y0, z0), up, u, BayW * Bays, FloorH * Bays, facadeOrigin);
+                u = mb.Wall(0, new Vector3(x1, y0, z0), new Vector3(x1, y0, z1), up, u, BayW * Bays, FloorH * Bays, facadeOrigin);
+                u = mb.Wall(0, new Vector3(x1, y0, z1), new Vector3(x0, y0, z1), up, u, BayW * Bays, FloorH * Bays, facadeOrigin);
+                mb.Wall(0, new Vector3(x0, y0, z1), new Vector3(x0, y0, z0), up, u, BayW * Bays, FloorH * Bays, facadeOrigin);
                 mb.FloorQuad(1, x0, z0, x1, z1, y1, 8f);
-                // parapet
+                // cornice + parapet
+                const float co = 0.35f;
+                mb.Box(4, 4, new Vector3(x0 - co, y1 - 0.45f, z0 - co), new Vector3(x1 + co, y1 - 0.1f, z1 + co), 2f, true);
                 float p = 0.35f, ph = 0.9f;
-                mb.Box(2, 2, new Vector3(x0, y1, z0), new Vector3(x1, y1 + ph, z0 + p), 2f);
-                mb.Box(2, 2, new Vector3(x0, y1, z1 - p), new Vector3(x1, y1 + ph, z1), 2f);
-                mb.Box(2, 2, new Vector3(x0, y1, z0), new Vector3(x0 + p, y1 + ph, z1), 2f);
-                mb.Box(2, 2, new Vector3(x1 - p, y1, z0), new Vector3(x1, y1 + ph, z1), 2f);
+                mb.Box(4, 4, new Vector3(x0, y1, z0), new Vector3(x1, y1 + ph, z0 + p), 2f);
+                mb.Box(4, 4, new Vector3(x0, y1, z1 - p), new Vector3(x1, y1 + ph, z1), 2f);
+                mb.Box(4, 4, new Vector3(x0, y1, z0), new Vector3(x0 + p, y1 + ph, z1), 2f);
+                mb.Box(4, 4, new Vector3(x1 - p, y1, z0), new Vector3(x1, y1 + ph, z1), 2f);
                 var col = go.AddComponent<BoxCollider>();
                 col.center = new Vector3(c.x, (y0 + y1) * 0.5f, c.y);
                 col.size = new Vector3(tierW, y1 - y0, tierD);
@@ -227,7 +280,8 @@ namespace Bumbua
             }
 
             go.AddComponent<MeshFilter>().sharedMesh = mb.Build("Building");
-            go.AddComponent<MeshRenderer>().sharedMaterials = new[] { facade, m_Assets.roofMaterial, m_Assets.rooftopMaterial };
+            go.AddComponent<MeshRenderer>().sharedMaterials = new[] { facade, m_Assets.roofMaterial, m_Assets.rooftopMaterial,
+                m_Assets.storefrontMaterial != null ? m_Assets.storefrontMaterial : facade, m_Assets.trimMaterial != null ? m_Assets.trimMaterial : m_Assets.rooftopMaterial };
         }
 
         void BuildPark(Rect lot, Transform parent)
@@ -319,6 +373,114 @@ namespace Bumbua
             }
         }
 
+        // ------------------------------------------------------------------ street furniture
+        void BuildPropMeshes()
+        {
+            // traffic signal: pole, mast arm over the road (+X), signal head facing +Z. subs: 0 metal, 1 red lens, 2 green lens
+            var s = new MeshBuilder(3);
+            Cylinder(s, 0, Vector3.zero, new Vector3(0, 5.6f, 0), 0.12f, 0.1f, 10, 2f);
+            Cylinder(s, 0, new Vector3(0, 5.4f, 0), new Vector3(4.6f, 5.5f, 0), 0.07f, 0.05f, 8, 2f);
+            s.Box(0, 0, new Vector3(4.1f, 4.4f, -0.16f), new Vector3(4.45f, 5.45f, 0.16f), 1f, true);
+            s.Box(0, 0, new Vector3(-0.17f, 2.4f, -0.16f), new Vector3(0.17f, 3.4f, 0.16f), 1f, true); // pedestrian-level head
+            void Lens(int sub, float x, float y)
+            {
+                float r = 0.11f, z = 0.165f;
+                s.Quad(sub, new Vector3(x - r, y - r, z), new Vector3(x - r, y + r, z), new Vector3(x + r, y + r, z), new Vector3(x + r, y - r, z),
+                    Vector2.zero, Vector2.up, Vector2.one, Vector2.right);
+            }
+            Lens(1, 4.275f, 5.2f); Lens(0, 4.275f, 4.93f); Lens(2, 4.275f, 4.66f);
+            Lens(1, 0f, 3.2f); Lens(2, 0f, 2.65f);
+            m_SignalMesh = s.Build("TrafficSignal");
+
+            // bench: subs 0 wood, 1 metal frame
+            var b = new MeshBuilder(2);
+            for (int k = 0; k < 4; k++) b.Box(0, 0, new Vector3(-0.9f, 0.43f, -0.22f + k * 0.11f), new Vector3(0.9f, 0.47f, -0.14f + k * 0.11f), 1f, true);
+            for (int k = 0; k < 3; k++) b.Box(0, 0, new Vector3(-0.9f, 0.55f + k * 0.13f, -0.27f), new Vector3(0.9f, 0.64f + k * 0.13f, -0.24f), 1f, true);
+            foreach (float x in new[] { -0.8f, 0.8f })
+            {
+                b.Box(1, 1, new Vector3(x - 0.03f, 0f, -0.22f), new Vector3(x + 0.03f, 0.43f, -0.16f), 1f);
+                b.Box(1, 1, new Vector3(x - 0.03f, 0f, 0.14f), new Vector3(x + 0.03f, 0.43f, 0.2f), 1f);
+                b.Box(1, 1, new Vector3(x - 0.03f, 0.43f, -0.3f), new Vector3(x + 0.03f, 0.95f, -0.24f), 1f);
+            }
+            m_BenchMesh = b.Build("Bench");
+
+            var bin = new MeshBuilder(1);
+            Cylinder(bin, 0, Vector3.zero, new Vector3(0, 0.95f, 0), 0.28f, 0.3f, 14, 1f);
+            Cylinder(bin, 0, new Vector3(0, 0.95f, 0), new Vector3(0, 1.0f, 0), 0.32f, 0.2f, 14, 1f);
+            m_BinMesh = bin.Build("Bin");
+
+            var h = new MeshBuilder(1);
+            Cylinder(h, 0, Vector3.zero, new Vector3(0, 0.08f, 0), 0.17f, 0.17f, 12, 1f);
+            Cylinder(h, 0, new Vector3(0, 0.08f, 0), new Vector3(0, 0.62f, 0), 0.12f, 0.11f, 12, 1f);
+            Cylinder(h, 0, new Vector3(0, 0.62f, 0), new Vector3(0, 0.75f, 0), 0.13f, 0.04f, 12, 1f);
+            Cylinder(h, 0, new Vector3(-0.2f, 0.42f, 0), new Vector3(0.2f, 0.42f, 0), 0.05f, 0.05f, 8, 1f);
+            m_HydrantMesh = h.Build("Hydrant");
+        }
+
+        void BuildTrafficSignals()
+        {
+            if (m_Assets.propMetalMaterial == null) return;
+            var root = new GameObject("TrafficSignals").transform;
+            root.SetParent(m_Root, false);
+            float off = layout.roadWidth * 0.5f + 0.9f;
+            var mats = new[] { m_Assets.propMetalMaterial, m_Assets.signalRedMaterial, m_Assets.signalGreenMaterial };
+            for (int i = 0; i < layout.Nodes; i++)
+            for (int j = 0; j < layout.Nodes; j++)
+            {
+                Vector3 n = layout.Node(i, j);
+                foreach (var (sx, sz) in new[] { (1, 1), (-1, -1), (1, -1), (-1, 1) })
+                {
+                    int bx = sx > 0 ? i : i - 1, bz = sz > 0 ? j : j - 1;
+                    if (bx < 0 || bz < 0 || bx >= layout.blocks || bz >= layout.blocks) continue;
+                    if ((sx + sz) != 0 && (i + j) % 2 == 1) continue; // two signals per intersection, alternating
+                    var go = MakeObject("Signal", m_SignalMesh, mats, root);
+                    // local +X (mast arm) points over the road, local +Z faces oncoming traffic
+                    Vector3 arm = new Vector3(-sx, 0, 0);
+                    Vector3 face = new Vector3(0, 0, sz);
+                    var rot = Quaternion.LookRotation(face, Vector3.up);
+                    if (Vector3.Dot(rot * Vector3.right, arm) < 0) rot = Quaternion.LookRotation(-face, Vector3.up); // arm must reach over the road
+                    go.transform.SetPositionAndRotation(n + new Vector3(sx * off, layout.curbHeight, sz * off), rot);
+                    var cap = go.AddComponent<CapsuleCollider>();
+                    cap.radius = 0.15f; cap.height = 5.6f; cap.center = new Vector3(0, 2.8f, 0);
+                }
+            }
+        }
+
+        void BuildFurniture(Rect r, Transform parent)
+        {
+            if (m_Assets.propMetalMaterial == null) return;
+            var sides = new (Vector3 a, Vector3 b, Vector3 outward)[]
+            {
+                (new Vector3(r.xMin, 0, r.yMin), new Vector3(r.xMax, 0, r.yMin), Vector3.back),
+                (new Vector3(r.xMax, 0, r.yMin), new Vector3(r.xMax, 0, r.yMax), Vector3.right),
+                (new Vector3(r.xMax, 0, r.yMax), new Vector3(r.xMin, 0, r.yMax), Vector3.forward),
+                (new Vector3(r.xMin, 0, r.yMax), new Vector3(r.xMin, 0, r.yMin), Vector3.left),
+            };
+            foreach (var s in sides)
+            {
+                float len = Vector3.Distance(s.a, s.b);
+                Vector3 dir = (s.b - s.a) / len;
+                Vector3 Pos(float t, float edge) => s.a + dir * t - s.outward * edge + Vector3.up * layout.curbHeight;
+                // positions chosen between lamps (10 + 28k) and street trees (24 + 28k)
+                if (R() < 0.7f)
+                {
+                    var bench = MakeObject("Bench", m_BenchMesh, new[] { m_Assets.benchWoodMaterial, m_Assets.propMetalMaterial }, parent);
+                    bench.transform.SetPositionAndRotation(Pos(17f + 28f * m_Rng.Next(2), 1.6f), Quaternion.LookRotation(s.outward));
+                }
+                if (R() < 0.8f)
+                {
+                    var bin = MakeObject("Bin", m_BinMesh, new[] { m_Assets.propMetalMaterial }, parent);
+                    bin.transform.position = Pos(31f + 28f * m_Rng.Next(2), 0.8f);
+                    var c = bin.AddComponent<CapsuleCollider>(); c.radius = 0.3f; c.height = 1f; c.center = new Vector3(0, 0.5f, 0);
+                }
+                if (R() < 0.5f)
+                {
+                    var hy = MakeObject("Hydrant", m_HydrantMesh, new[] { m_Assets.hydrantMaterial }, parent);
+                    hy.transform.SetPositionAndRotation(Pos(5.5f, 0.6f), Quaternion.LookRotation(s.outward));
+                }
+            }
+        }
+
         Mesh BuildLampMesh()
         {
             var mb = new MeshBuilder(2);
@@ -343,11 +505,16 @@ namespace Bumbua
                 Cylinder(mb, 0, new Vector3(0, 3.2f, 0), new Vector3(0, 3.2f, 0) + dir * 1.8f, 0.09f, 0.04f, 6, 2f);
             }
             // leaf cards in an ellipsoid canopy (double sided material)
-            for (int i = 0; i < 46; i++)
+            for (int i = 0; i < 120; i++)
             {
-                Vector3 c = new Vector3(((float)rng.NextDouble() - 0.5f) * 3.6f, 4.6f + ((float)rng.NextDouble() - 0.5f) * 2.6f, ((float)rng.NextDouble() - 0.5f) * 3.6f);
+                // points biased towards the shell of an ellipsoid canopy, plus a few lower clumps
+                Vector3 dir = Random.onUnitSphere;
+                if (rng.NextDouble() < 0.5) dir = new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f).normalized;
+                float rad = Mathf.Pow((float)rng.NextDouble(), 0.4f);
+                Vector3 c = new Vector3(dir.x * 2.3f, 4.9f + dir.y * 1.6f, dir.z * 2.3f) * 1f;
+                c = new Vector3(c.x * rad, 4.9f + (c.y - 4.9f) * rad, c.z * rad);
                 Quaternion q = Quaternion.Euler((float)rng.NextDouble() * 360f, (float)rng.NextDouble() * 360f, 0);
-                float s = 1.1f + (float)rng.NextDouble() * 0.8f;
+                float s = 0.75f + (float)rng.NextDouble() * 0.55f;
                 Vector3 r = q * Vector3.right * s, u = q * Vector3.up * s;
                 Vector3 n = (c - new Vector3(0, 4.4f, 0)).normalized; // spherical normals = soft canopy shading
                 int k = mb.VertexCount;

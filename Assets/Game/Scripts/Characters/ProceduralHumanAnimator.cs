@@ -41,6 +41,15 @@ namespace Bumbua
         Quaternion lArmRest, rArmRest;
         float m_Phase, m_Speed, m_Air, m_Seat, m_Time, m_Lean;
         bool m_Ready;
+        bool m_UseMocap;
+        float m_TopSpeed = 4f;
+        static readonly int SpeedId = Animator.StringToHash("Speed");
+
+        /// <summary>True when a mocap locomotion controller drives the skeleton (procedural pose only when seated).</summary>
+        public bool UsesMocap => m_UseMocap;
+        /// <summary>Model yaw that makes the bind pose face the root's +Z (applied only while the procedural seated pose is active).</summary>
+        public float SeatYaw { get; set; }
+        Transform m_Model;
 
         public float HipsHeight => hipsBindRootPos.y;
 
@@ -52,8 +61,20 @@ namespace Bumbua
             m_Animator = GetComponentInChildren<Animator>();
             m_Bones = new HumanBones(gameObject);
             if (!m_Bones.Valid) { enabled = false; return; }
-            if (m_Animator != null) m_Animator.enabled = false; // we drive the skeleton ourselves
-            m_Root = transform;
+            var assets = GameAssets.Instance;
+            if (m_Animator != null && m_Animator.isHuman && assets != null && assets.locomotionController != null)
+            {
+                // Motion-captured locomotion through Unity humanoid retargeting.
+                m_UseMocap = true;
+                m_TopSpeed = assets.locomotionTopSpeed;
+                m_Animator.runtimeAnimatorController = assets.locomotionController;
+                m_Animator.applyRootMotion = false;
+                m_Animator.enabled = true;
+            }
+            else if (m_Animator != null) m_Animator.enabled = false; // procedural fallback drives the skeleton
+            m_Model = transform.Find("Model");
+            var frame = m_Model != null ? m_Model.Find("Frame") : null;
+            m_Root = frame != null ? frame : transform; // character space: +Z = bind-pose forward
 
             hips = Get(HumanBodyBones.Hips, HumanBodyBones.Spine);
             spine = Get(HumanBodyBones.Spine, HumanBodyBones.Chest);
@@ -141,6 +162,20 @@ namespace Bumbua
         {
             if (!m_Ready) return;
             float dt = Time.deltaTime;
+            if (m_UseMocap)
+            {
+                if (!seated)
+                {
+                    if (m_Model != null) m_Model.localRotation = Quaternion.identity;
+                    if (!m_Animator.enabled) m_Animator.enabled = true;
+                    m_Animator.SetFloat(SpeedId, grounded ? speed : Mathf.Max(speed, 1.5f), 0.12f, dt);
+                    m_Animator.speed = Mathf.Clamp(speed / m_TopSpeed, 1f, 1.3f); // faster than the top clip: speed up a little, accept some stride stretch
+                    m_Seat = 0f;
+                    return;
+                }
+                if (m_Animator.enabled) m_Animator.enabled = false;
+                if (m_Model != null) m_Model.localRotation = Quaternion.Euler(0, SeatYaw, 0);
+            }
             m_Time += dt;
             m_Speed = Mathf.Lerp(m_Speed, seated ? 0 : speed, 1 - Mathf.Exp(-dt * 8f));
             m_Air = Mathf.MoveTowards(m_Air, grounded || seated ? 0 : 1, dt * 5f);

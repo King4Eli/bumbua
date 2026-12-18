@@ -18,3 +18,7 @@
 *.tmp
 # Generated character intermediates
 /Tools/blender/out/
+
+# Unity Version Control (Plastic) workspace files
+/.plastic/
+ignore.conf

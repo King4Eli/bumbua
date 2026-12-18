@@ -17,6 +17,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: eyebrows__eyebrow011
+    second: {fileID: 2100000, guid: 24618a2c0506db24189992440b4fb3b1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: eyebrows__mindfront_eyebrows_04
     second: {fileID: 2100000, guid: 89ee5b4c011693842be3a0cc715fe40a, type: 2}
   - first:

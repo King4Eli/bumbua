@@ -24,6 +24,8 @@ MonoBehaviour:
   - {fileID: 919132149155446097, guid: 378b170d0833f364c83aa05e43e326a8, type: 3}
   - {fileID: 919132149155446097, guid: d6f24a884e3b7fb49b2b89353d0b2232, type: 3}
   carPrefab: {fileID: 919132149155446097, guid: a676c582cf709594c859cc79236d8eb2, type: 3}
+  locomotionController: {fileID: 9100000, guid: 60a7498b6e4bd824a831207da5c33325, type: 2}
+  locomotionTopSpeed: 3.3466337
   carPaints:
   - {fileID: 2100000, guid: 0e21acbc4b51a554bb2c7f59de34baff, type: 2}
   - {fileID: 2100000, guid: 83ebb1ffb1349ad4ba836e0cf5a32c8a, type: 2}
@@ -50,6 +52,13 @@ MonoBehaviour:
   trunkMaterial: {fileID: 2100000, guid: 40ef8c33fccddab4dac1b754ba98d6e0, type: 2}
   leavesMaterial: {fileID: 2100000, guid: 4618a8d3be47411449a0c4f02c9a3956, type: 2}
   rooftopMaterial: {fileID: 2100000, guid: 11b18ebca3dabb84b9a3e2b849775338, type: 2}
+  storefrontMaterial: {fileID: 2100000, guid: 0c927cb5dbb42d7489ee5c78df6a929d, type: 2}
+  trimMaterial: {fileID: 2100000, guid: f2f75e9425bdc2c4889c6da319268382, type: 2}
+  propMetalMaterial: {fileID: 2100000, guid: c0af93054cd9fd34fa366897d302cbfe, type: 2}
+  benchWoodMaterial: {fileID: 2100000, guid: afbb5b2d4699e1740b150634b999912e, type: 2}
+  hydrantMaterial: {fileID: 2100000, guid: 55a1d193fb68bdc42a9ef356a1a7022b, type: 2}
+  signalRedMaterial: {fileID: 2100000, guid: 4f91bfb0c1a245747a911d82c97ee528, type: 2}
+  signalGreenMaterial: {fileID: 2100000, guid: 56909dba7cd953340b6e68107cf2826c, type: 2}
   terrainLayers:
   - {fileID: 8574412962073106934, guid: dc0686426de014e46b870afa26e5935f, type: 2}
   - {fileID: 8574412962073106934, guid: 89e4fe5c188800245bd175a39735311d, type: 2}

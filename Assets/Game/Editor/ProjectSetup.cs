@@ -72,6 +72,7 @@ namespace Bumbua.EditorTools
             BuildCityMaterials(assets);
             BuildVehicle(assets);
             BuildCharacters(assets);
+            BuildLocomotion(assets);
             EditorUtility.SetDirty(assets);
             AssetDatabase.SaveAssets();
 
@@ -269,6 +270,39 @@ namespace Bumbua.EditorTools
             HDMaterial.ValidateMaterial(m);
         }
 
+        static void PreserveAlphaCoverage(Texture2D tex, float cutoff)
+        {
+            var ti = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(tex));
+            ti.alphaIsTransparency = true;
+            ti.mipMapsPreserveCoverage = true;
+            ti.alphaTestReferenceValue = cutoff;
+            ti.SaveAndReimport();
+        }
+
+        static Texture2D SaveHeight(string name, float[] h, int size)
+        {
+            var px = new Color[h.Length];
+            for (int i = 0; i < h.Length; i++) px[i] = new Color(h[i], h[i], h[i], 1);
+            return SaveTex(name, px, size, false);
+        }
+
+        /// <summary>HDRP pixel displacement (parallax occlusion). Amplitude in cm; primitive size = metres per UV unit.</summary>
+        static void Pom(Material m, Texture2D height, float amplitudeCm, float primLength, float primWidth)
+        {
+            m.SetTexture("_HeightMap", height);
+            m.SetFloat("_DisplacementMode", 2f); // Pixel
+            m.SetFloat("_HeightPoMAmplitude", amplitudeCm);
+            m.SetFloat("_HeightAmplitude", amplitudeCm * 0.01f);
+            m.SetFloat("_HeightCenter", 1f);     // top of the height map = wall surface, windows recess inward
+            m.SetFloat("_PPDMinSamples", 6f);
+            m.SetFloat("_PPDMaxSamples", 20f);
+            m.SetFloat("_PPDLodThreshold", 6f);
+            m.SetFloat("_PPDPrimitiveLength", primLength);
+            m.SetFloat("_PPDPrimitiveWidth", primWidth);
+            m.SetFloat("_DisplacementLockObjectScale", 0f);
+            HDMaterial.ValidateMaterial(m);
+        }
+
         static void Emissive(Material m, Texture2D map, Color hdr)
         {
             if (map != null) m.SetTexture("_EmissiveColorMap", map);
@@ -285,11 +319,31 @@ namespace Bumbua.EditorTools
             for (int i = 0; i < styles.Length; i++)
             {
                 EditorUtility.DisplayProgressBar("Bumbua", "Generating facade " + styles[i], i / 10f);
-                var set = SaveSet("Facade_" + styles[i], ProcTextures.Facade(styles[i], 1024, 100 + i), 6f);
+                var data = ProcTextures.Facade(styles[i], 2048, 100 + i);
+                var set = SaveSet("Facade_" + styles[i], data, 10f);
                 var m = Lit("Facade_" + styles[i], Color.white, set.albedo, set.normal, set.mask);
                 Emissive(m, set.emissive, Color.black);
+                // recessed windows via parallax occlusion mapping (1 UV = 8 bays = 25.6 m x 28.8 m)
+                Pom(m, SaveHeight("Facade_" + styles[i] + "_Height", data.height, data.size), styles[i] == ProcTextures.FacadeStyle.GlassOffice ? 5f : 9f, 25.6f, 28.8f);
                 a.facadeMaterials[i] = SaveMat(m);
             }
+
+            EditorUtility.DisplayProgressBar("Bumbua", "Generating storefronts", 0.45f);
+            var shop = ProcTextures.Storefront(2048, 140);
+            var shopSet = SaveSet("Storefront", shop, 8f);
+            var shopMat = Lit("Storefront", Color.white, shopSet.albedo, shopSet.normal, shopSet.mask);
+            Emissive(shopMat, shopSet.emissive, Color.black);
+            a.storefrontMaterial = SaveMat(shopMat);
+            a.trimMaterial = SaveMat(Lit("Trim", new Color(0.6f, 0.58f, 0.54f), null, null, null, 0.3f));
+            a.propMetalMaterial = SaveMat(Lit("PropMetal", new Color(0.08f, 0.09f, 0.08f), null, null, null, 0.5f, 0.85f));
+            a.benchWoodMaterial = SaveMat(Lit("BenchWood", new Color(0.32f, 0.2f, 0.11f), null, null, null, 0.35f));
+            a.hydrantMaterial = SaveMat(Lit("Hydrant", new Color(0.55f, 0.04f, 0.03f), null, null, null, 0.55f, 0.3f));
+            var red = Lit("SignalRed", new Color(0.4f, 0.02f, 0.02f), null, null, null, 0.9f);
+            Emissive(red, null, new Color(1f, 0.05f, 0.02f) * 2500f);
+            a.signalRedMaterial = SaveMat(red);
+            var green = Lit("SignalGreen", new Color(0.02f, 0.3f, 0.15f), null, null, null, 0.9f);
+            Emissive(green, null, new Color(0.1f, 1f, 0.55f) * 2500f);
+            a.signalGreenMaterial = SaveMat(green);
 
             EditorUtility.DisplayProgressBar("Bumbua", "Generating ground textures", 0.5f);
             var road = SaveSet("Road", ProcTextures.Road(1024, 11, true), 3f);
@@ -311,10 +365,15 @@ namespace Bumbua.EditorTools
             a.lampHeadMaterial = SaveMat(lampHead);
             var bark = SaveSet("Bark", ProcTextures.Bark(512, 16), 5f);
             a.trunkMaterial = SaveMat(Lit("Bark", Color.white, bark.albedo, bark.normal, bark.mask));
-            var leavesTex = SaveTex("Leaves_Albedo", ProcTextures.Leaves(512, 17), 512, true);
-            var leaves = Lit("Leaves", Color.white, leavesTex, null, null, 0.3f);
-            AlphaClip(leaves, 0.5f, true);
+            var leavesTex = SaveTex("Leaves_Albedo", ProcTextures.Leaves(1024, 17), 1024, true);
+            PreserveAlphaCoverage(leavesTex, 0.45f);
+            var leaves = Lit("Leaves", Color.white, leavesTex, null, null, 0.35f);
+            AlphaClip(leaves, 0.45f, true);
+            leaves.SetMaterialType(MaterialId.LitTranslucent); // light shines through leaves
+            leaves.SetFloat("_Thickness", 0.7f);
+            HDMaterial.ValidateMaterial(leaves);
             a.leavesMaterial = SaveMat(leaves);
+            if (a.foliageDiffusionProfile != null) { HDMaterial.SetDiffusionProfile(a.leavesMaterial, a.foliageDiffusionProfile); HDMaterial.ValidateMaterial(a.leavesMaterial); }
 
             // terrain layers
             var dirt = SaveSet("Dirt", ProcTextures.Dirt(1024, 18), 3f);
@@ -501,6 +560,51 @@ namespace Bumbua.EditorTools
                 }
             }
             return m;
+        }
+
+        // ------------------------------------------------------------------ locomotion (mocap)
+        [Serializable] class AnimMeta { public AnimClipMeta[] clips; }
+        [Serializable] class AnimClipMeta { public string name, file; public float speed, hipHeight, seconds; }
+
+        static void BuildLocomotion(GameAssets a)
+        {
+            const string animDir = Root + "/Art/Animations";
+            string metaPath = animDir + "/animations.json";
+            if (!File.Exists(metaPath)) { Debug.LogWarning("[Bumbua] No mocap clips - characters use procedural animation."); return; }
+            var meta = JsonUtility.FromJson<AnimMeta>(File.ReadAllText(metaPath));
+
+            string ctrlPath = Root + "/Generated/Locomotion.controller";
+            AssetDatabase.DeleteAsset(ctrlPath);
+            var ctrl = UnityEditor.Animations.AnimatorController.CreateAnimatorControllerAtPath(ctrlPath);
+            ctrl.AddParameter("Speed", AnimatorControllerParameterType.Float);
+            var state = ctrl.CreateBlendTreeInController("Locomotion", out var tree, 0);
+            state.iKOnFeet = true;
+            tree.blendType = UnityEditor.Animations.BlendTreeType.Simple1D;
+            tree.blendParameter = "Speed";
+            tree.useAutomaticThresholds = false;
+
+            const float targetHip = 0.95f; // typical hip height of the generated characters
+            float top = 0f;
+            foreach (var c in meta.clips.OrderBy(c => c.speed))
+            {
+                string fbx = $"{animDir}/{c.file}";
+                AssetDatabase.ImportAsset(fbx, ImportAssetOptions.ForceUpdate);
+                var imp = AssetImporter.GetAtPath(fbx) as ModelImporter;
+                var clip = AssetDatabase.LoadAllAssetsAtPath(fbx).OfType<AnimationClip>().FirstOrDefault(x => !x.name.StartsWith("__preview"));
+                var avatar = AssetDatabase.LoadAllAssetsAtPath(fbx).OfType<Avatar>().FirstOrDefault();
+                if (clip == null || avatar == null || !avatar.isHuman)
+                {
+                    Debug.LogWarning($"[Bumbua] Mocap clip {c.name}: humanoid import failed (avatar valid: {avatar != null && avatar.isHuman}).");
+                    continue;
+                }
+                float threshold = c.speed * targetHip / Mathf.Max(0.5f, c.hipHeight);
+                tree.AddChild(clip, threshold);
+                top = Mathf.Max(top, threshold);
+                Debug.Log($"[Bumbua] Locomotion clip {c.name} @ {threshold:0.00} m/s");
+            }
+            a.locomotionController = ctrl;
+            a.locomotionTopSpeed = Mathf.Max(1f, top);
+            AssetDatabase.SaveAssets();
         }
 
         // ------------------------------------------------------------------ scene

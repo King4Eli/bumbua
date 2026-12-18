@@ -8,6 +8,12 @@
       "normal": "Textures/young_caucasian_female/Aksel_Skin_NRM.png"
     },
     {
+      "name": "eyebrows__eyebrow009",
+      "kind": "eyebrows",
+      "albedo": "Textures/eyebrow009/eyebrow009.png",
+      "bumpTexture": "Textures/eyebrow009/eyebrow009.png"
+    },
+    {
       "name": "eyelashes__eyelashes02",
       "kind": "eyelashes",
       "albedo": "Textures/eyelashes02/eyelashes02.png"
@@ -23,10 +29,6 @@
       "name": "eyes__eyes_bluegreen",
       "kind": "eyes",
       "albedo": "Textures/eyes_bluegreen/bluegreen_eye.png"
-    },
-    {
-      "name": "eyebrows__mindfront_eyebrows_01",
-      "kind": "eyebrows"
     },
     {
       "name": "hair__ponytail01",

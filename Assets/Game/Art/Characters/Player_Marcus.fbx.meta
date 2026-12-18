@@ -17,6 +17,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: eyebrows__eyebrow002
+    second: {fileID: 2100000, guid: a97556639a65a5941b8a12a78dbf6f55, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: eyebrows__mindfront_eyebrows_03
     second: {fileID: 2100000, guid: 4e8b3fd660cafab41a4df04646e578fc, type: 2}
   - first:
@@ -39,6 +44,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: skin__mindfront_aksel_skin
     second: {fileID: 2100000, guid: b95883384acb977448e9943f9cc02c3a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: skin__young_caucasian_male
+    second: {fileID: 2100000, guid: f047ab0a70c467e4881d342ae789a9e5, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule

@@ -15,12 +15,12 @@ namespace Bumbua
         {
             Application.targetFrameRate = -1;
             QualitySettings.vSyncCount = 1;
-            var assets = GameAssets.Instance;
-            if (assets == null)
+            if (GameAssets.Instance == null)
             {
                 Debug.LogError("GameAssets missing. Run  Tools > Bumbua > Setup Project  in the editor.");
                 return;
             }
+            var assets = GameAssets.Instance.CreateRuntimeCopy(); // never modify the saved material assets at runtime
 
             // ---- world ----
             var city = new CityGenerator(assets, seed, transform);
@@ -44,7 +44,7 @@ namespace Bumbua
             // ---- lighting ----
             var cycle = new GameObject("DayNight").AddComponent<DayNightCycle>();
             cycle.transform.SetParent(transform, false);
-            cycle.Init(assets.facadeMaterials, assets.lampHeadMaterial);
+            cycle.Init(city.windowMaterials.ToArray(), assets.lampHeadMaterial);
             var lights = new GameObject("StreetLights").AddComponent<StreetLightManager>();
             lights.transform.SetParent(transform, false);
             lights.Init(city.lampHeads, cycle);
@@ -78,6 +78,8 @@ namespace Bumbua
             hud.player = player;
             hud.cycle = cycle;
             hud.graphics = gfx;
+
+            if (ShotDirector.Requested) gameObject.AddComponent<ShotDirector>();
         }
     }
 }

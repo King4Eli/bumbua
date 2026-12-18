@@ -2,11 +2,16 @@
   "name": "Player_Marcus",
   "materials": [
     {
-      "name": "skin__mindfront_aksel_skin",
+      "name": "skin__young_caucasian_male",
       "kind": "skin",
-      "albedo": "Textures/mindfront_aksel_skin/Aksel_Skin_diffuse.png",
-      "normal": "Textures/mindfront_aksel_skin/Aksel_Skin_NRM.png",
-      "specular": "Textures/mindfront_aksel_skin/Aksel_Skin_SPEC.png"
+      "albedo": "Textures/young_caucasian_male/young_lightskinned_male_diffuse.png",
+      "normal": "Textures/young_caucasian_male/Aksel_Skin_NRM.png"
+    },
+    {
+      "name": "eyebrows__eyebrow002",
+      "kind": "eyebrows",
+      "albedo": "Textures/eyebrow002/eyebrow002.png",
+      "bumpTexture": "Textures/eyebrow002/eyebrow002.png"
     },
     {
       "name": "eyelashes__eyelashes02",
@@ -24,10 +29,6 @@
       "albedo": "Textures/male_casualsuit02/male_casualsuit02_diffuse.png",
       "normal": "Textures/male_casualsuit02/male_casualsuit02_normal.png",
       "ao": "Textures/male_casualsuit02/male_casualsuit02_ao.png"
-    },
-    {
-      "name": "eyebrows__mindfront_eyebrows_03",
-      "kind": "eyebrows"
     },
     {
       "name": "clothes__shoes02",

@@ -55,11 +55,11 @@ namespace Bumbua
         void FloorQuadTop(int sub, Vector3 min, Vector3 max, float uvScale) => FloorQuad(sub, min.x, min.z, max.x, max.z, max.y, uvScale);
 
         /// <summary>Vertical wall from p0 to p1 (outward normal on the right of p0->p1 seen from above), height 'up'.</summary>
-        public float Wall(int sub, Vector3 p0, Vector3 p1, Vector3 up, float uStart, float uvScaleU, float uvScaleV = -1)
+        public float Wall(int sub, Vector3 p0, Vector3 p1, Vector3 up, float uStart, float uvScaleU, float uvScaleV = -1, float vOrigin = 0)
         {
             if (uvScaleV < 0) uvScaleV = uvScaleU;
             float len = Vector3.Distance(p0, p1);
-            float v0 = p0.y / uvScaleV, v1 = (p0.y + up.y) / uvScaleV;
+            float v0 = (p0.y - vOrigin) / uvScaleV, v1 = (p0.y + up.y - vOrigin) / uvScaleV;
             float u0 = uStart / uvScaleU, u1 = (uStart + len) / uvScaleU;
             Quad(sub, p0, p1, p1 + up, p0 + up, new Vector2(u0, v0), new Vector2(u1, v0), new Vector2(u1, v1), new Vector2(u0, v1));
             return uStart + len;

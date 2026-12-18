@@ -52,9 +52,9 @@ namespace Bumbua
 
             var exposure = profile.Add<Exposure>(true);
             exposure.mode.Override(ExposureMode.AutomaticHistogram);
-            exposure.limitMin.Override(-2f);
+            exposure.limitMin.Override(0.5f);
             exposure.limitMax.Override(15.5f);
-            exposure.compensation.Override(0.35f);
+            exposure.compensation.Override(0.6f);
             exposure.adaptationSpeedDarkToLight.Override(2.5f);
             exposure.adaptationSpeedLightToDark.Override(1.5f);
 
@@ -62,7 +62,7 @@ namespace Bumbua
             tone.mode.Override(TonemappingMode.ACES);
 
             var bloom = profile.Add<Bloom>(true);
-            bloom.intensity.Override(0.22f);
+            bloom.intensity.Override(0.16f);
             bloom.scatter.Override(0.7f);
             bloom.threshold.Override(0.9f);
 
@@ -79,6 +79,7 @@ namespace Bumbua
             m_SSGI = profile.Add<GlobalIllumination>(true);
             m_SSGI.enable.Override(true);
             m_SSGI.tracing.Override(RayCastingMode.RayMarching);
+            m_SSGI.fullResolutionSS.Override(false);
 
             var contact = profile.Add<ContactShadows>(true);
             contact.enable.Override(true);
@@ -93,17 +94,16 @@ namespace Bumbua
             micro.enable.Override(true);
 
             var color = profile.Add<ColorAdjustments>(true);
-            color.saturation.Override(8f);
+            color.saturation.Override(6f);
+            color.postExposure.Override(0f);
             color.contrast.Override(10f);
 
             var vignette = profile.Add<Vignette>(true);
             vignette.intensity.Override(0.2f);
 
             var blur = profile.Add<MotionBlur>(true);
-            blur.intensity.Override(0.35f);
-
-            var lens = profile.Add<ChromaticAberration>(true);
-            lens.intensity.Override(0.04f);
+            blur.intensity.Override(0.12f);
+            blur.maximumVelocity.Override(120f);
 
             if (assets != null && assets.skinDiffusionProfile != null)
             {
@@ -132,6 +132,11 @@ namespace Bumbua
             m_CamData.allowDeepLearningSuperSampling = true;
             m_CamData.deepLearningSuperSamplingUseCustomQualitySettings = true;
             m_CamData.deepLearningSuperSamplingQuality = 2; // Quality
+            m_CamData.deepLearningSuperSamplingUseCustomAttributes = true;
+            m_CamData.deepLearningSuperSamplingUseOptimalSettings = true;
+            m_CamData.deepLearningSuperSamplingSharpening = 0.45f;
+            m_CamData.taaSharpenStrength = 0.6f;
+            m_CamData.taaSharpenMode = HDAdditionalCameraData.TAASharpenMode.ContrastAdaptiveSharpening;
             SetDlss(HDDynamicResolutionPlatformCapabilities.DLSSDetected);
         }
 

@@ -10,7 +10,7 @@ namespace Bumbua
     [RequireComponent(typeof(CharacterController))]
     public class PlayerController : MonoBehaviour
     {
-        public float walkSpeed = 1.7f, jogSpeed = 3.6f, sprintSpeed = 6.8f;
+        public float walkSpeed = 1.4f, jogSpeed = 3.0f, sprintSpeed = 5.2f;
         public float jumpSpeed = 4.8f, gravity = -20f;
 
         public VehicleController CurrentVehicle { get; private set; }

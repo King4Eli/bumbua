@@ -8,6 +8,12 @@
       "normal": "Textures/toigo_light_skin_female_bronze_with_makeup/Aksel_Skin_NRM.png"
     },
     {
+      "name": "eyebrows__eyebrow011",
+      "kind": "eyebrows",
+      "albedo": "Textures/eyebrow011/eyebrow011.png",
+      "bumpTexture": "Textures/eyebrow011/eyebrow011.png"
+    },
+    {
       "name": "eyelashes__eyelashes02",
       "kind": "eyelashes",
       "albedo": "Textures/eyelashes02/eyelashes02.png"
@@ -28,10 +34,6 @@
       "name": "hair__long01",
       "kind": "hair",
       "albedo": "Textures/long01/long01_diffuse.png"
-    },
-    {
-      "name": "eyebrows__mindfront_eyebrows_04",
-      "kind": "eyebrows"
     },
     {
       "name": "teeth__teeth_base",

@@ -8,6 +8,12 @@
       "normal": "Textures/middleage_caucasian_male/Aksel_Skin_NRM.png"
     },
     {
+      "name": "eyebrows__eyebrow003",
+      "kind": "eyebrows",
+      "albedo": "Textures/eyebrow003/eyebrow003.png",
+      "bumpTexture": "Textures/eyebrow003/eyebrow003.png"
+    },
+    {
       "name": "eyelashes__eyelashes02",
       "kind": "eyelashes",
       "albedo": "Textures/eyelashes02/eyelashes02.png"
@@ -21,10 +27,6 @@
       "name": "clothes__male_elegantsuit01",
       "kind": "clothes",
       "albedo": "Textures/male_elegantsuit01/male_elegantsuit01_diffuse.png"
-    },
-    {
-      "name": "eyebrows__mindfront_eyebrows_10",
-      "kind": "eyebrows"
     },
     {
       "name": "clothes__shoes03",

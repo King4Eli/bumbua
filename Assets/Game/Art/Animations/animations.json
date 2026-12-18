@@ -1,0 +1,32 @@
+{
+  "clips": [
+    {
+      "name": "Idle",
+      "file": "Anim_Idle.fbx",
+      "speed": 0.0,
+      "hipHeight": 0.957,
+      "seconds": 6.817
+    },
+    {
+      "name": "Walk",
+      "file": "Anim_Walk.fbx",
+      "speed": 1.105,
+      "hipHeight": 0.976,
+      "seconds": 2.342
+    },
+    {
+      "name": "Jog",
+      "file": "Anim_Jog.fbx",
+      "speed": 3.162,
+      "hipHeight": 1.007,
+      "seconds": 0.742
+    },
+    {
+      "name": "Run",
+      "file": "Anim_Run.fbx",
+      "speed": 3.558,
+      "hipHeight": 1.01,
+      "seconds": 0.717
+    }
+  ]
+}

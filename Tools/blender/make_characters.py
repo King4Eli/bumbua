@@ -102,6 +102,14 @@ def build(char, defaults):
     settings["subdiv_levels"] = 0
     basemesh = HumanService.deserialize_from_dict(hi, settings)
 
+    # Freeze the body shape: MPFB keeps phenotype (height, muscle, ...) as shape keys. Apply the current mix
+    # so the exported mesh matches the skeleton and the fitted hair/eyes/clothes (Unity ignores blend shapes).
+    if basemesh.data.shape_keys:
+        bpy.ops.object.select_all(action="DESELECT")
+        basemesh.select_set(True)
+        bpy.context.view_layer.objects.active = basemesh
+        bpy.ops.object.shape_key_remove(all=True, apply_mix=True)
+
     # Bake clothing delete-masks so hidden body polygons under clothes are removed
     # (prevents skin poking through and saves vertices), and strip MakeHuman helpers.
     ExportService.bake_modifiers_remove_helpers(basemesh, bake_masks=True, bake_subdiv=False, remove_helpers=True)

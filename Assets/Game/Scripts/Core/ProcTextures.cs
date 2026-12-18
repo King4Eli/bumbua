@@ -166,6 +166,80 @@ namespace Bumbua
             return s;
         }
 
+        /// <summary>
+        /// Ground-floor shop fronts. One texture = 12.8 m wide x 4.8 m tall (4 shop bays):
+        /// stone base, big display windows with mullions + doors, transom, and a sign band.
+        /// </summary>
+        public static PBRSet Storefront(int size, int seed)
+        {
+            var s = new PBRSet { size = size, albedo = new Color[size * size], mask = new Color[size * size], emissive = new Color[size * size], height = new float[size * size] };
+            var rng = new System.Random(seed);
+            const int bays = 4;
+            var frameCol = new Color[bays]; var signCol = new Color[bays]; var interior = new Color[bays]; var door = new bool[bays];
+            Color[] palette = { new Color(0.05f, 0.05f, 0.05f), new Color(0.35f, 0.05f, 0.04f), new Color(0.05f, 0.18f, 0.12f), new Color(0.06f, 0.1f, 0.25f), new Color(0.6f, 0.58f, 0.52f) };
+            Color[] neon = { new Color(1f, 0.25f, 0.1f), new Color(0.2f, 0.8f, 1f), new Color(1f, 0.85f, 0.3f), new Color(0.9f, 0.2f, 0.8f), new Color(0.3f, 1f, 0.4f) };
+            for (int b = 0; b < bays; b++)
+            {
+                frameCol[b] = palette[rng.Next(palette.Length)];
+                signCol[b] = neon[rng.Next(neon.Length)];
+                interior[b] = Color.Lerp(new Color(1f, 0.8f, 0.55f), new Color(0.85f, 0.92f, 1f), (float)rng.NextDouble());
+                door[b] = rng.NextDouble() < 0.6;
+            }
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float u = x / (float)size, v = y / (float)size;
+                int b = Mathf.Min(bays - 1, (int)(u * bays));
+                float bu = u * bays - b;                          // 0..1 inside the bay
+                float n = TileFbm(u, v, 30f, 4, seed);
+                int idx = y * size + x;
+                Color c; float sm, met = 0, h, ao = 1;
+                Color e = Color.black;
+                bool pier = bu < 0.06f || bu > 0.94f;             // masonry pier between shops
+                if (v < 0.07f || pier)
+                {
+                    c = new Color(0.36f, 0.34f, 0.31f) * (0.8f + 0.35f * n); sm = 0.3f; h = 1f;
+                }
+                else if (v > 0.78f)
+                {
+                    // sign band with lettering blocks
+                    c = frameCol[b] * (0.9f + 0.2f * n); sm = 0.45f; h = 0.95f; met = 0.3f;
+                    float sv = (v - 0.78f) / 0.22f;
+                    bool letters = sv > 0.3f && sv < 0.75f && bu > 0.2f && bu < 0.8f && Mathf.Repeat(bu * 23f, 1f) < 0.7f && Hash((int)(bu * 23f), b, seed) > 0.15f;
+                    if (letters) { c = Color.Lerp(signCol[b], Color.white, 0.3f); e = signCol[b] * 1.6f; h = 1f; }
+                }
+                else if (v > 0.72f)
+                {
+                    c = frameCol[b] * 0.8f; sm = 0.5f; h = 0.8f; met = 0.6f;   // transom bar
+                }
+                else
+                {
+                    float wu = (bu - 0.06f) / 0.88f;              // 0..1 across glazing
+                    bool mull = Mathf.Abs(Mathf.Repeat(wu * 3f, 1f) - 0.5f) > 0.485f || v < 0.09f;
+                    bool doorFrame = door[b] && wu > 0.36f && wu < 0.64f && (Mathf.Abs(wu - 0.36f) < 0.012f || Mathf.Abs(wu - 0.64f) < 0.012f || Mathf.Abs(v - 0.64f) < 0.01f);
+                    if (mull || doorFrame) { c = frameCol[b] * 0.9f; sm = 0.55f; met = 0.7f; h = 0.75f; }
+                    else
+                    {
+                        // glass: dark reflective, with a warm lit interior read
+                        float depth = Mathf.Clamp01((v - 0.1f) / 0.6f);
+                        c = new Color(0.05f, 0.06f, 0.07f) * (0.8f + 0.4f * n);
+                        sm = 0.97f; met = 0.05f; h = 0f;
+                        float shelf = Mathf.Repeat(v * 9f, 1f) < 0.08f ? 0.5f : 1f;
+                        e = interior[b] * (0.35f + 0.4f * depth) * shelf;
+                    }
+                }
+                float grime = Mathf.Clamp01(1f - v * 6f) * 0.4f;
+                c = Color.Lerp(c, c * 0.6f, grime);
+                c.a = 1;
+                s.albedo[idx] = c;
+                s.mask[idx] = new Color(met, ao, 0, sm);
+                s.height[idx] = h;
+                e.a = 1;
+                s.emissive[idx] = e;
+            }
+            return s;
+        }
+
         // ---------- ground ----------
         /// <summary>Asphalt road strip: u across road (0..1 = 14 m), v along road (1 tile = 14 m).</summary>
         public static PBRSet Road(int size, int seed, bool markings)
@@ -306,27 +380,43 @@ namespace Bumbua
             return s;
         }
 
-        /// <summary>Leaf-cluster card texture with alpha (for alpha-clipped foliage).</summary>
+        /// <summary>
+        /// Foliage card: a dense clump of small leaves (alpha-clipped). The clump outline comes from
+        /// fbm noise so cards overlap into a natural canopy; each leaf gets its own tint and a midrib.
+        /// </summary>
         public static Color[] Leaves(int size, int seed)
         {
             var px = new Color[size * size];
             var rng = new System.Random(seed);
-            for (int i = 0; i < px.Length; i++) px[i] = new Color(0.1f, 0.16f, 0.05f, 0);
-            int leaves = size * size / 220;
+            for (int i = 0; i < px.Length; i++) px[i] = new Color(0.06f, 0.1f, 0.03f, 0f);
+            int leaves = size * size / 90;
             for (int k = 0; k < leaves; k++)
             {
                 float cx = (float)rng.NextDouble() * size, cy = (float)rng.NextDouble() * size;
-                float ang = (float)rng.NextDouble() * Mathf.PI;
-                float len = size * (0.025f + 0.02f * (float)rng.NextDouble()), wid = len * 0.45f;
-                Color col = Color.Lerp(new Color(0.07f, 0.16f, 0.03f), new Color(0.25f, 0.33f, 0.07f), (float)rng.NextDouble());
+                // only inside the noisy clump shape (distance from card centre + noise)
+                float dx0 = cx / size - 0.5f, dy0 = cy / size - 0.5f;
+                float clump = Mathf.Sqrt(dx0 * dx0 + dy0 * dy0) * 2f + (Fbm(cx * 0.01f, cy * 0.01f, 3, seed) - 0.5f) * 0.9f;
+                if (clump > 0.95f) continue;
+                float ang = (float)rng.NextDouble() * Mathf.PI * 2f;
+                float len = size * (0.018f + 0.014f * (float)rng.NextDouble()), wid = len * 0.42f;
+                float shade = (float)rng.NextDouble();
+                Color col = Color.Lerp(new Color(0.05f, 0.11f, 0.025f), new Color(0.2f, 0.28f, 0.06f), shade);
+                col = Color.Lerp(col, col * 0.55f, Mathf.Clamp01(clump)); // darker towards the clump edge (self shadow)
                 int r = Mathf.CeilToInt(len);
+                float ca = Mathf.Cos(ang), sa = Mathf.Sin(ang);
                 for (int dy = -r; dy <= r; dy++)
                 for (int dx = -r; dx <= r; dx++)
                 {
-                    int x = ((int)cx + dx + size) % size, y = ((int)cy + dy + size) % size;
-                    float lx = dx * Mathf.Cos(ang) + dy * Mathf.Sin(ang), ly = -dx * Mathf.Sin(ang) + dy * Mathf.Cos(ang);
-                    float e = (lx * lx) / (len * len) + (ly * ly) / (wid * wid);
-                    if (e < 1f) px[y * size + x] = new Color(col.r * (1.1f - e * 0.3f), col.g * (1.1f - e * 0.3f), col.b, 1);
+                    int x = (int)cx + dx, y = (int)cy + dy;
+                    if (x < 0 || y < 0 || x >= size || y >= size) continue;
+                    float lx = dx * ca + dy * sa, ly = -dx * sa + dy * ca;
+                    // pointed leaf: width tapers towards the tip
+                    float t = (lx / len + 1f) * 0.5f;
+                    float w = wid * Mathf.Sin(Mathf.Clamp01(t) * Mathf.PI) * (1.1f - 0.4f * t);
+                    if (Mathf.Abs(lx) > len || Mathf.Abs(ly) > w) continue;
+                    float rib = Mathf.Abs(ly) < 0.6f ? 0.8f : 1f;
+                    float edge = 1f - Mathf.Abs(ly) / Mathf.Max(0.01f, w) * 0.25f;
+                    px[y * size + x] = new Color(col.r * edge * rib, col.g * edge * rib, col.b * edge, 1f);
                 }
             }
             return px;

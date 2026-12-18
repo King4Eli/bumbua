@@ -13,6 +13,9 @@ namespace Bumbua
         public GameObject playerPrefab;
         public GameObject[] pedestrianPrefabs;
         public GameObject carPrefab;
+        public RuntimeAnimatorController locomotionController;
+        [Tooltip("Blend-tree speed of the fastest clip (m/s); faster movement speeds the animation up.")]
+        public float locomotionTopSpeed = 4f;
         public Material[] carPaints;
 
         [Header("City materials")]
@@ -29,6 +32,23 @@ namespace Bumbua
         public Material trunkMaterial;
         public Material leavesMaterial;
         public Material rooftopMaterial;
+        public Material storefrontMaterial;
+        public Material trimMaterial;          // ledges / cornices
+        public Material propMetalMaterial;     // traffic lights, bins, bench frames
+        public Material benchWoodMaterial;
+        public Material hydrantMaterial;
+        public Material signalRedMaterial, signalGreenMaterial;
+
+        /// <summary>Runtime copy with instanced materials so play mode never edits the saved assets.</summary>
+        public GameAssets CreateRuntimeCopy()
+        {
+            var copy = Instantiate(this);
+            if (facadeMaterials != null)
+                for (int i = 0; i < facadeMaterials.Length; i++) copy.facadeMaterials[i] = new Material(facadeMaterials[i]);
+            if (lampHeadMaterial != null) copy.lampHeadMaterial = new Material(lampHeadMaterial);
+            if (storefrontMaterial != null) copy.storefrontMaterial = new Material(storefrontMaterial);
+            return copy;
+        }
 
         [Header("Terrain")]
         public TerrainLayer[] terrainLayers;

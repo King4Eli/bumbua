@@ -19,6 +19,13 @@ namespace Bumbua
             var animator = model.GetComponentInChildren<Animator>();
             var bones = new HumanBones(model);
             if (animator != null) animator.applyRootMotion = false;
+            // Mocap (humanoid Animator) always faces the Animator transform's +Z, so the model must stay unrotated.
+            // The procedural pose works in a "Frame" aligned with the bind pose's facing instead.
+            var assets = GameAssets.Instance;
+            bool mocap = animator != null && animator.isHuman && assets != null && assets.locomotionController != null;
+            var frame = new GameObject("Frame").transform;
+            frame.SetParent(model.transform, false);
+            float bindYaw = 0f;
             if (bones.Valid)
             {
                 var l = bones.Get(HumanBodyBones.LeftUpperArm);
@@ -28,7 +35,9 @@ namespace Bumbua
                     Vector3 right = r.position - l.position;
                     right.y = 0;
                     Vector3 fwd = Vector3.Cross(right.normalized, Vector3.up);
-                    model.transform.localRotation = Quaternion.Euler(0, Vector3.SignedAngle(fwd, Vector3.forward, Vector3.up), 0);
+                    bindYaw = Vector3.SignedAngle(fwd, Vector3.forward, Vector3.up);
+                    frame.localRotation = Quaternion.Euler(0, -bindYaw, 0); // frame +Z = bind-pose forward
+                    if (!mocap) model.transform.localRotation = Quaternion.Euler(0, bindYaw, 0);
                 }
                 // feet on the ground: lowest foot at y = 0
                 var lf = bones.Get(HumanBodyBones.LeftFoot);
@@ -49,6 +58,7 @@ namespace Bumbua
             root.transform.SetPositionAndRotation(position, rotation);
             var anim = root.AddComponent<ProceduralHumanAnimator>();
             anim.Init();
+            anim.SeatYaw = mocap ? bindYaw : 0f;
             return anim;
         }
     }

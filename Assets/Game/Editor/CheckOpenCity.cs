@@ -20,7 +20,7 @@ namespace Bumbua.EditorTools
         static bool wasBackground, alertSeen;
         static CheckOpenCity() => EditorApplication.playModeStateChanged += State;
 
-        [MenuItem("Tools/Bumbua/Check Open City")]
+        [MenuItem("Tools/AlterHero/Check Open City")]
         public static void Run()
         {
             var scene = SceneManager.GetActiveScene();

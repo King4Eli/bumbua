@@ -15,7 +15,7 @@ namespace Bumbua.EditorTools
     /// One-click project setup: HDRP pipeline (DLSS, ray tracing, SSGI, volumetrics, GPU Resident
     /// Drawer), player settings (DX12, linear), physics layers, procedural PBR textures, all
     /// materials (city, car, characters incl. SSS skin) and the Main scene.
-    ///   Menu: Tools > Bumbua > Setup Project
+    ///   Menu: Tools > AlterHero > Setup Project
     ///   Batch: Unity.exe -batchmode -projectPath . -executeMethod Bumbua.EditorTools.ProjectSetup.RunBatch -quit
     /// </summary>
     public static class ProjectSetup
@@ -30,15 +30,15 @@ namespace Bumbua.EditorTools
         [Serializable] class CharManifest { public string name; public float gender; public MatEntry[] materials; }
         [Serializable] class MatEntry { public string name, kind, albedo, normal, ao, specular, alpha, bump; }
 
-        [MenuItem("Tools/Bumbua/Setup Project", priority = 0)]
+        [MenuItem("Tools/AlterHero/Setup Project", priority = 0)]
         public static void SetupMenu()
         {
             Setup();
-            EditorUtility.DisplayDialog("Bumbua", "Project setup complete. Open Assets/Game/Scenes/Main.unity and press Play.", "OK");
+            EditorUtility.DisplayDialog("AlterHero", "Project setup complete. Open Assets/Game/Scenes/Main.unity and press Play.", "OK");
         }
 
         /// <summary>Opens the Main scene and enters Play mode (used to launch the game from the command line).</summary>
-        [MenuItem("Tools/Bumbua/Open Main Scene and Play", priority = 1)]
+        [MenuItem("Tools/AlterHero/Open Main Scene and Play", priority = 1)]
         public static void OpenAndPlay()
         {
             EditorSceneManager.OpenScene(Root + "/Scenes/Main.unity");
@@ -46,7 +46,7 @@ namespace Bumbua.EditorTools
         }
 
         /// <summary>Quick path after (re)generating characters in Blender: materials, humanoid import, hero list and combat FX.</summary>
-        [MenuItem("Tools/Bumbua/Import Characters and FX", priority = 2)]
+        [MenuItem("Tools/AlterHero/Import Characters and FX", priority = 2)]
         public static void ImportCharacters()
         {
             var assets = AssetDatabase.LoadAssetAtPath<GameAssets>(Root + "/Resources/GameAssets.asset");
@@ -56,7 +56,7 @@ namespace Bumbua.EditorTools
             BuildCombatMaterials(assets);
             EditorUtility.SetDirty(assets);
             AssetDatabase.SaveAssets();
-            Debug.Log($"[Bumbua] Imported {assets.heroPrefabs?.Length ?? 0} heroes, {assets.pedestrianPrefabs?.Length ?? 0} pedestrians");
+            Debug.Log($"[AlterHero] Imported {assets.heroPrefabs?.Length ?? 0} heroes, {assets.pedestrianPrefabs?.Length ?? 0} pedestrians");
         }
 
         public static void RunBatch()
@@ -93,7 +93,7 @@ namespace Bumbua.EditorTools
 
             CreateScene();
             AssetDatabase.SaveAssets();
-            Debug.Log("[Bumbua] Setup complete (HDRP: " + (hdrp != null) + ")");
+            Debug.Log("[AlterHero] Setup complete (HDRP: " + (hdrp != null) + ")");
         }
 
         // ------------------------------------------------------------------ settings
@@ -102,8 +102,8 @@ namespace Bumbua.EditorTools
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { GraphicsDeviceType.Direct3D12 });
-            PlayerSettings.productName = "Bumbua";
-            PlayerSettings.companyName = "Bumbua";
+            PlayerSettings.productName = "AlterHero";
+            PlayerSettings.companyName = "AlterHero";
             PlayerSettings.defaultScreenWidth = 1920;
             PlayerSettings.defaultScreenHeight = 1080;
 
@@ -333,7 +333,7 @@ namespace Bumbua.EditorTools
             a.facadeMaterials = new Material[styles.Length];
             for (int i = 0; i < styles.Length; i++)
             {
-                EditorUtility.DisplayProgressBar("Bumbua", "Generating facade " + styles[i], i / 10f);
+                EditorUtility.DisplayProgressBar("AlterHero", "Generating facade " + styles[i], i / 10f);
                 var data = ProcTextures.Facade(styles[i], 2048, 100 + i);
                 var set = SaveSet("Facade_" + styles[i], data, 10f);
                 var m = Lit("Facade_" + styles[i], Color.white, set.albedo, set.normal, set.mask);
@@ -343,7 +343,7 @@ namespace Bumbua.EditorTools
                 a.facadeMaterials[i] = SaveMat(m);
             }
 
-            EditorUtility.DisplayProgressBar("Bumbua", "Generating storefronts", 0.45f);
+            EditorUtility.DisplayProgressBar("AlterHero", "Generating storefronts", 0.45f);
             var shop = ProcTextures.Storefront(2048, 140);
             var shopSet = SaveSet("Storefront", shop, 8f);
             var shopMat = Lit("Storefront", Color.white, shopSet.albedo, shopSet.normal, shopSet.mask);
@@ -360,7 +360,7 @@ namespace Bumbua.EditorTools
             Emissive(green, null, new Color(0.1f, 1f, 0.55f) * 2500f);
             a.signalGreenMaterial = SaveMat(green);
 
-            EditorUtility.DisplayProgressBar("Bumbua", "Generating ground textures", 0.5f);
+            EditorUtility.DisplayProgressBar("AlterHero", "Generating ground textures", 0.5f);
             var road = SaveSet("Road", ProcTextures.Road(1024, 11, true), 3f);
             a.roadMaterial = SaveMat(Lit("Road", Color.white, road.albedo, road.normal, road.mask));
             var asphalt = SaveSet("Asphalt", ProcTextures.Road(1024, 12, false), 3f);
@@ -524,7 +524,7 @@ namespace Bumbua.EditorTools
                 var go = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
                 var anim = go.GetComponentInChildren<Animator>();
                 if (anim == null || anim.avatar == null || !anim.avatar.isHuman)
-                    Debug.LogWarning($"[Bumbua] {manifest.name}: humanoid avatar not valid - falling back to name-based bones.");
+                    Debug.LogWarning($"[AlterHero] {manifest.name}: humanoid avatar not valid - falling back to name-based bones.");
                 if (manifest.name.StartsWith("Player")) a.playerPrefab = go;
                 else if (manifest.name.StartsWith("Hero_") || manifest.name.StartsWith("Villain_")) heroes.Add(go);
                 else peds.Add(go);
@@ -635,7 +635,7 @@ namespace Bumbua.EditorTools
         {
             const string animDir = Root + "/Art/Animations";
             string metaPath = animDir + "/animations.json";
-            if (!File.Exists(metaPath)) { Debug.LogWarning("[Bumbua] No mocap clips - characters use procedural animation."); return; }
+            if (!File.Exists(metaPath)) { Debug.LogWarning("[AlterHero] No mocap clips - characters use procedural animation."); return; }
             var meta = JsonUtility.FromJson<AnimMeta>(File.ReadAllText(metaPath));
 
             string ctrlPath = Root + "/Generated/Locomotion.controller";
@@ -659,13 +659,13 @@ namespace Bumbua.EditorTools
                 var avatar = AssetDatabase.LoadAllAssetsAtPath(fbx).OfType<Avatar>().FirstOrDefault();
                 if (clip == null || avatar == null || !avatar.isHuman)
                 {
-                    Debug.LogWarning($"[Bumbua] Mocap clip {c.name}: humanoid import failed (avatar valid: {avatar != null && avatar.isHuman}).");
+                    Debug.LogWarning($"[AlterHero] Mocap clip {c.name}: humanoid import failed (avatar valid: {avatar != null && avatar.isHuman}).");
                     continue;
                 }
                 float threshold = c.speed * targetHip / Mathf.Max(0.5f, c.hipHeight);
                 tree.AddChild(clip, threshold);
                 top = Mathf.Max(top, threshold);
-                Debug.Log($"[Bumbua] Locomotion clip {c.name} @ {threshold:0.00} m/s");
+                Debug.Log($"[AlterHero] Locomotion clip {c.name} @ {threshold:0.00} m/s");
             }
             a.locomotionController = ctrl;
             a.locomotionTopSpeed = Mathf.Max(1f, top);

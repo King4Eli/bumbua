@@ -5,7 +5,7 @@ namespace Bumbua
 {
     /// <summary>
     /// Central registry of authored/generated assets. Created by the editor setup
-    /// (Tools > Bumbua > Setup Project) at Assets/Game/Resources/GameAssets.asset.
+    /// (Tools > AlterHero > Setup Project) at Assets/Game/Resources/GameAssets.asset.
     /// </summary>
     public class GameAssets : ScriptableObject
     {

@@ -1,4 +1,4 @@
-# Bumbua — Open City
+# AlterHero — Open City
 
 A third-person superhero sandbox prototype for Unity 6 HDRP. Choose an original identity and explore a 17 × 17 block city. The central high-rise district leads to suburban housing, a north expressway, an eastern road tunnel and the southern waterfront. Characters are rigged models generated in Blender with MPFB2. HDRP provides dynamic sunlight, clouds, fog and screen-space reflections.
 
@@ -7,7 +7,7 @@ A third-person superhero sandbox prototype for Unity 6 HDRP. Choose an original 
 ## First run
 1. Sign in to **Unity Hub** and activate a (free) Personal license.
 2. Open this folder with Unity **6000.6.5f1**. The packages (HDRP 17.6, Input System, AI Navigation) import automatically.
-3. Run **Tools > Bumbua > Setup Project** (it takes a few minutes). It configures HDRP, DX12, layers, generates the PBR textures and materials, and creates `Assets/Game/Scenes/Main.unity`.
+3. Run **Tools > AlterHero > Setup Project** (it takes a few minutes). It configures HDRP, DX12, layers, generates the PBR textures and materials, and creates `Assets/Game/Scenes/Main.unity`.
    - Headless alternative: `Unity.exe -batchmode -projectPath . -executeMethod Bumbua.EditorTools.ProjectSetup.RunBatch -quit`
 4. Open `Main.unity` and press Play. Use the arrows or D-pad to pick a starting identity, then press Enter or A. Zenith is selected by default. The city and terrain generate in stages. Traffic and pedestrians join over the next few frames.
 
@@ -62,19 +62,19 @@ On gamepad use RT for primary, LT for a held power, RB for secondary, B for spec
 
 **Reputation** responds to your actions. Protect bystanders and resolve alerts for public support. Injuring civilians or responders, hijacking traffic and damaging vehicles bring pursuit. A civilian disguise helps you lose heat.
 
-After regenerating characters in Blender, run **Tools > Bumbua > Import Characters and FX**. It's much faster than the full setup.
+After regenerating characters in Blender, run **Tools > AlterHero > Import Characters and FX**. It's much faster than the full setup.
 
 ## Combat
 Robberies, collisions, fires, invasions and villain attacks occur around the player. Other identities patrol independently and can intervene or join your team. The five wanted levels bring police, military units and finally superpowered opponents. Avoid detection to lose heat. Explosions, high-speed impacts and strong attacks can break marked towers, houses and props. Roads and usable interiors remain intact.
 
 The 15 weapons: Pistol (infinite ammo), Heavy Revolver, Machine Pistol, SMG, Assault Rifle, Marksman Rifle, Light Machine Gun, Pump Shotgun, Auto Shotgun, Sniper Rifle (scope zoom, piercing), Minigun (spin-up), Grenade Launcher, Rocket Launcher, Hand Grenades, Railgun (piercing beam). Headshots deal 2.5x damage. Gunfire panics pedestrians. Shot or blasted cars smoke, catch fire and explode. Explosions throw ragdolls and flip cars, and a car can set off the next one. Marcus has 200 health and 100 armour. Respawning clears pursuit.
 
-Everything is procedural: gun meshes are built from primitives, sounds are synthesized, and blood, smoke, fire and decal textures are generated at startup. Run **Tools > Bumbua > Setup Project** again to save the FX materials as assets so their shader variants are included in player builds. In the editor they are created at runtime when missing.
+Everything is procedural: gun meshes are built from primitives, sounds are synthesized, and blood, smoke, fire and decal textures are generated at startup. Run **Tools > AlterHero > Setup Project** again to save the FX materials as assets so their shader variants are included in player builds. In the editor they are created at runtime when missing.
 
 ## Regression checks
-Run **Tools > Bumbua > Check Open City** with a saved Main scene in Edit Mode. The check enters Play Mode and uses a virtual gamepad. Let it finish without pressing controls. It checks the generated city, traversal, menus, NPC and wanted responses, weather, damage, property purchases and custom identities. It exits Play Mode and writes `Temp/open-city.txt` and `Temp/city-*.png` without saving test progression.
+Run **Tools > AlterHero > Check Open City** with a saved Main scene in Edit Mode. The check enters Play Mode and uses a virtual gamepad. Let it finish without pressing controls. It checks the generated city, traversal, menus, NPC and wanted responses, weather, damage, property purchases and custom identities. It exits Play Mode and writes `Temp/open-city.txt` and `Temp/city-*.png` without saving test progression.
 
-Run **Tools > Bumbua > Check Player Pose** in Unity to measure sideways movement during locomotion. The test checks the seated civilian against the sedan body at three headings, then checks every powered character including costume pieces. It uses an isolated preview scene and writes results to the Console and `Temp/player-pose.txt`.
+Run **Tools > AlterHero > Check Player Pose** in Unity to measure sideways movement during locomotion. The test checks the seated civilian against the sedan body at three headings, then checks every powered character including costume pieces. It uses an isolated preview scene and writes results to the Console and `Temp/player-pose.txt`.
 
 Run `Tools/CheckCity.ps1` in PowerShell with Unity 6000.6.5f1 installed. Pass `-Editor` with the editor Data directory for a custom install. The checks cover sidewalk geometry and the four route stops.
 
@@ -95,6 +95,6 @@ In Play Mode, test a controller with the keyboard disconnected. Check jumping ju
 blender -b --python Tools/blender/make_characters.py -- Tools/blender/characters.json Assets/Game/Art/Characters
 blender -b --python Tools/blender/make_vehicle.py -- Assets/Game/Art/Vehicles/Car_Sedan.fbx
 ```
-After you regenerate, run **Tools > Bumbua > Setup Project** again to rebuild the materials.
+After you regenerate, run **Tools > AlterHero > Setup Project** again to rebuild the materials.
 
 Character assets are MakeHuman CC0 packs (system assets, skins01/02, hair01, eyebrows01, shirts01, pants01, shoes01).

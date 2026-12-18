@@ -24,7 +24,7 @@ namespace Bumbua
             QualitySettings.vSyncCount = 1;
             if (GameAssets.Instance == null)
             {
-                Debug.LogError("GameAssets missing. Run  Tools > Bumbua > Setup Project  in the editor.");
+                Debug.LogError("GameAssets missing. Run  Tools > AlterHero > Setup Project  in the editor.");
                 yield break;
             }
             var hud = gameObject.AddComponent<Hud>();

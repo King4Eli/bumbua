@@ -12,7 +12,7 @@ namespace Bumbua.EditorTools
     {
         const float Step = 1f / 60f;
 
-        [MenuItem("Tools/Bumbua/Check Player Pose")]
+        [MenuItem("Tools/AlterHero/Check Player Pose")]
         public static void Run()
         {
             var report = new StringBuilder();

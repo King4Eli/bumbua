@@ -181,7 +181,7 @@ namespace Bumbua
                         if ((i*j + layer) % 4 < 2) Fill(new Rect(left+5,h-height+7*j,width*.38f,1),new Color(.95f,.82f,.61f,.22f));
                 }
             }
-            Text(x,y,"B U M B U A     /     OPEN CITY",16,Mint);
+            Text(x,y,"A L T E R H E R O     /     OPEN CITY",16,Mint);
             Text(x,y+32,"Choose your",44,Color.white);
             Text(x,y+84,"identity",52,Color.white);
             Text(x,y+182,"Hold Tab or D-pad up to switch in the city.",16,Muted);

@@ -1,0 +1,73 @@
+{
+ "asset": "modular_factory_facade",
+ "source": "https://polyhaven.com/a/modular_factory_facade",
+ "license": "CC0 1.0",
+ "materials": [
+  {
+   "name": "modular_factory_facade_brick",
+   "albedo": "modular_factory_facade_brick_diff_2k.jpg",
+   "normal": "modular_factory_facade_brick_nor_gl_2k.jpg",
+   "arm": "modular_factory_facade_brick_arm_2k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "modular_factory_facade_brick_doors",
+   "albedo": "modular_factory_facade_doors_diff_2k.jpg",
+   "normal": "modular_factory_facade_doors_nor_gl_2k.jpg",
+   "arm": "modular_factory_facade_doors_arm_2k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "modular_factory_facade_garage",
+   "albedo": "modular_factory_facade_garage_diff_2k.jpg",
+   "normal": "modular_factory_facade_garage_nor_gl_2k.jpg",
+   "arm": "modular_factory_facade_garage_arm_2k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "modular_factory_facade_trim_01",
+   "albedo": "modular_factory_facade_trim_01_diff_2k.jpg",
+   "normal": "modular_factory_facade_trim_01_nor_gl_2k.jpg",
+   "arm": "modular_factory_facade_trim_01_arm_2k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "modular_factory_facade_windows",
+   "albedo": "modular_factory_facade_windows_diff_2k.jpg",
+   "normal": "modular_factory_facade_windows_nor_gl_2k.jpg",
+   "arm": "modular_factory_facade_windows_arm_2k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "modular_factory_facade_windows_glass",
+   "albedo": "modular_factory_facade_windows_diff_2k.jpg",
+   "normal": "modular_factory_facade_windows_nor_gl_2k.jpg",
+   "arm": "modular_factory_facade_windows_arm_2k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "transparent"
+  }
+ ]
+}

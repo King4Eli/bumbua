@@ -40,6 +40,14 @@ namespace Bumbua
             cycle.timeOfDay = 15.8f;
             yield return new WaitForSeconds(2f);
 
+            if (BenchmarkRequested)
+            {
+                File.Delete(Path.Combine(TempDir, "bumbua_benchmark.txt"));
+                yield return BenchmarkShots(player, cycle);
+                File.WriteAllText(Path.Combine(m_Dir, "done.txt"), "ok");
+                Log("done");
+                yield break;
+            }
             if (HeroesRequested)
             {
                 File.Delete(Path.Combine(TempDir, "bumbua_heroes.txt"));
@@ -136,6 +144,95 @@ namespace Bumbua
 
             File.WriteAllText(Path.Combine(m_Dir, "done.txt"), "ok");
             Log("done");
+        }
+
+        static bool BenchmarkRequested => File.Exists(Path.Combine(TempDir, "bumbua_benchmark.txt"));
+
+        /// <summary>Review views of the CC0 benchmark block at 2x resolution, with frame rate per view.</summary>
+        IEnumerator BenchmarkShots(PlayerController player, DayNightCycle cycle)
+        {
+            var layout = GameBootstrap.Layout;
+            Rect r = layout.BlockRect(layout.Middle, layout.Middle);
+            float g = layout.curbHeight;
+            player.gameObject.SetActive(false);
+            Vector3 sw = new Vector3(r.xMin, g, r.yMin), se = new Vector3(r.xMax, g, r.yMin);
+            Vector3 nw = new Vector3(r.xMin, g, r.yMax), mid = new Vector3(r.center.x, g, r.center.y);
+            var views = new (string name, Vector3 pos, Vector3 look, float fov, float hour)[]
+            {
+                ("b01_street", se + new Vector3(8f, 1.7f, -5f), sw + new Vector3(0, 9f, 2f), 60f, 15.8f),
+                ("b02_corner", sw + new Vector3(-12f, 1.7f, -12f), sw + new Vector3(4f, 7f, 4f), 62f, 15.8f),
+                ("b03_entrance", sw + new Vector3(r.width * .5f, 1.6f, -2.2f), sw + new Vector3(r.width * .5f, 2.8f, 6f), 55f, 15.8f),
+                ("b04_look_up", sw + new Vector3(r.width * .3f, 1.5f, 2.2f), sw + new Vector3(r.width * .32f, 22f, 6.5f), 70f, 15.8f),
+                ("b05_sidewalk", sw + new Vector3(2f, .9f, 1.2f), sw + new Vector3(30f, 1.2f, 1.8f), 58f, 15.8f),
+                ("b06_west_street", nw + new Vector3(-6f, 1.7f, 6f), sw + new Vector3(0f, 8f, 0f), 60f, 15.8f),
+                ("b07_aerial", mid + new Vector3(-75f, 70f, -95f), mid, 50f, 15.8f),
+                ("b08_dusk", se + new Vector3(8f, 1.7f, -5f), sw + new Vector3(0, 9f, 2f), 60f, 19.4f),
+            };
+            foreach (var v in views)
+            {
+                cycle.timeOfDay = v.hour;
+                int f0 = Time.frameCount; float t0 = Time.realtimeSinceStartup;
+                float t = 0;
+                while (t < 3f)
+                {
+                    t += Time.deltaTime;
+                    m_Cam.transform.position = v.pos;
+                    m_Cam.transform.LookAt(v.look);
+                    m_Cam.fieldOfView = v.fov;
+                    yield return null;
+                }
+                float fps = (Time.frameCount - f0) / (Time.realtimeSinceStartup - t0);
+                ScreenCapture.CaptureScreenshot(Path.Combine(m_Dir, v.name + ".png"), 2);
+                for (int i = 0; i < 3; i++) yield return null;
+                Log($"{v.name} fps {fps:0.0}");
+            }
+            // A/B: the west street again without sun contact shadows.
+            var sunData = cycle.Sun.GetComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>();
+            sunData.useContactShadow.@override = false;
+            cycle.timeOfDay = 15.8f;
+            for (float t = 0; t < 3f; t += Time.deltaTime)
+            {
+                m_Cam.transform.position = views[5].pos;
+                m_Cam.transform.LookAt(views[5].look);
+                m_Cam.fieldOfView = views[5].fov;
+                yield return null;
+            }
+            ScreenCapture.CaptureScreenshot(Path.Combine(m_Dir, "b09_west_no_contact.png"), 2);
+            for (int i = 0; i < 3; i++) yield return null;
+            sunData.useContactShadow.@override = true;
+            // A/B: only LOD0 meshes, LOD switching off.
+            var block = GameObject.Find("BenchmarkBlock");
+            int lodRenderers = 0, groups = 0;
+            if (block != null)
+            {
+                foreach (var lg in block.GetComponentsInChildren<LODGroup>()) { lg.enabled = false; groups++; }
+                foreach (var rr in block.GetComponentsInChildren<Renderer>())
+                    if (rr.name.EndsWith("_LOD1") || rr.name.EndsWith("_LOD2")) { rr.enabled = false; lodRenderers++; }
+                    else rr.enabled = true;
+            }
+            Log($"lod groups {groups}, hidden lod renderers {lodRenderers}");
+            for (float t = 0; t < 3f; t += Time.deltaTime)
+            {
+                m_Cam.transform.position = views[5].pos;
+                m_Cam.transform.LookAt(views[5].look);
+                yield return null;
+            }
+            ScreenCapture.CaptureScreenshot(Path.Combine(m_Dir, "b10_west_lod0_only.png"), 2);
+            for (int i = 0; i < 3; i++) yield return null;
+            // A/B: SSR off, then SSR and SSGI off.
+            var profile = FindAnyObjectByType<GraphicsSetup>().Volume.sharedProfile;
+            profile.TryGet(out UnityEngine.Rendering.HighDefinition.GlobalIllumination ssgi);
+            profile.TryGet(out UnityEngine.Rendering.HighDefinition.ScreenSpaceReflection ssr);
+            ssr.enabled.Override(false);
+            for (float t = 0; t < 2f; t += Time.deltaTime) yield return null;
+            ScreenCapture.CaptureScreenshot(Path.Combine(m_Dir, "b11_west_no_ssr.png"), 2);
+            for (int i = 0; i < 3; i++) yield return null;
+            ssgi.enable.Override(false);
+            for (float t = 0; t < 2f; t += Time.deltaTime) yield return null;
+            ScreenCapture.CaptureScreenshot(Path.Combine(m_Dir, "b12_west_no_ssr_no_ssgi.png"), 2);
+            for (int i = 0; i < 3; i++) yield return null;
+            {
+            }
         }
 
         static bool HeroesRequested => File.Exists(Path.Combine(TempDir, "bumbua_heroes.txt"));

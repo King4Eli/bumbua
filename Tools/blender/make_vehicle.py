@@ -47,7 +47,7 @@ REAR_GLASS = (0.73, 0.86)
 
 def mat(name, color, metallic=0.0, rough=0.5, emission=None, alpha=1.0):
     m = bpy.data.materials.new(name)
-    if not m.use_nodes:
+    if bpy.app.version < (5, 0, 0):
         m.use_nodes = True
     bsdf = m.node_tree.nodes.get("Principled BSDF")
     bsdf.inputs["Base Color"].default_value = (*color, 1)
@@ -137,8 +137,19 @@ def build_body(mats):
         bpy.ops.object.modifier_apply(modifier="Arch")
         bpy.data.objects.remove(cutter, do_unlink=True)
 
-    bpy.context.view_layer.objects.active = body
-    bpy.ops.object.shade_smooth()
+    # The Boolean cutters leave the body deselected. Set the actual polygons
+    # directly so FBX retains the continuous reflections across the bonnet.
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    for face in bm.faces:
+        face.smooth = True
+    for edge in bm.edges:
+        if edge.is_manifold and edge.calc_face_angle() > math.radians(38):
+            edge.smooth = False
+    bm.to_mesh(body.data)
+    bm.free()
+    body.data.update()
     return body
 
 
@@ -170,7 +181,7 @@ class Parts:
                 f.material_index = self.slot(material)
         if radius:
             edges = list({e for v in verts for e in v.link_edges})
-            result = bmesh.ops.bevel(self.bm, geom=edges, offset=radius, segments=segments,
+            result = bmesh.ops.bevel(self.bm, geom=edges + list(verts), offset=radius, segments=segments,
                                      affect='EDGES', clamp_overlap=True)
             for f in result['faces']:
                 f.material_index = self.slot(material)
@@ -204,7 +215,10 @@ class Parts:
 
     def finish(self, name, parent):
         mesh = bpy.data.meshes.new(name)
-        bmesh.ops.recalc_face_normals(self.bm, faces=list(self.bm.faces))
+        # Isolated, single-sided decals already have the desired winding.
+        # Blender cannot infer an outside for these from an enclosed volume.
+        bmesh.ops.recalc_face_normals(self.bm, faces=[f for f in self.bm.faces
+                                                     if any(e.is_manifold for e in f.edges)])
         bmesh.ops.triangulate(self.bm, faces=[f for f in self.bm.faces if len(f.verts)>4])
         self.bm.to_mesh(mesh)
         self.bm.free()
@@ -301,9 +315,29 @@ def build_details(body, m):
 
         def side_line(batch,mat,points,radius,lift=.004):
             batch.tube(mat,[project(0,s,y,z,lift) for y,z in samples(points)],radius)
-        side_line(trim,'Black',[(-.812,.898),(-.535,1.091),(-.242,1.248),(-.076,1.3)],.033)
-        side_line(trim,'Black',[(.086,.938),(.096,1.235),(.106,1.317)],.044)
-        side_line(trim,'Paint',[(1.61,.945),(1.253,1.137),(.935,1.276)],.045)
+        # Wrap the A and C pillars over the glass from sill to roof. Each
+        # section has a dark seal, gently crowned pillar and a return lip.
+        def pillar(profile):
+            rings = []
+            for x,y,w in samples(profile, .038):
+                row = []
+                for u,d in [(0,-.006),(0,.006),(.25,.013),(.5,.015),(.75,.013),(1,.006),(1,-.006)]:
+                    ok,p,n,_ = body.ray_cast((s*(x+u*w),y,3),(0,0,-1))
+                    if not ok:
+                        raise ValueError(f"Pillar outside body {x,y,w}")
+                    row.append(p+n*d)
+                rings.append(row)
+            trim.loft('Paint', rings)
+            fine.tube('Black',[ring[1] for ring in rings[1:-1]],.005)
+            fine.tube('Black',[ring[-2] for ring in rings],.007)
+        pillar([(.773,-.865,.084),(.716,-.544,.078),(.618,-.229,.087),(.591,-.151,.095)])
+        pillar([(.546,1.007,.133),(.593,1.25,.157),(.693,1.501,.138),(.733,1.661,.123)])
+        belt = []
+        for y,z in samples([(.094,.93),(.109,1.132),(.136,1.314)],.03):
+            belt.append([project(0,s,y+u,z,d) for u,d in
+                         [(-.047,-.007),(-.047,.008),(-.038,.013),(.038,.013),(.047,.008),(.047,-.007)]])
+        trim.loft('Black',belt)
+        side_line(fine,'Black',[(.093,.934),(.109,1.13),(.138,1.314)],.003,.016)
         side_line(trim,'Black',[(-.78,.892),(-.21,.931),(1.02,.948),(1.58,.932)],.018)
         side_line(fine,'Chrome',[(-.76,.885),(-.21,.918),(1.02,.934),(1.58,.919)],.007,.012)
         side_line(fine,'Black',[(-.762,.884),(-.935,.791),(-.96,.535),(-.951,.393),(-.88,.346),(.748,.346),(.887,.555),(.921,.702),(1.117,.82),(1.17,.932)],.005)
@@ -315,8 +349,12 @@ def build_details(body, m):
             side_line(fine,'Chrome',[(y-.083,.844),(y-.054,.857),(y+.061,.857),(y+.089,.846)],.013,.023)
         # Mirror stalk, rounded colour-matched cap and recessed mirror glass.
         trim.tube('Black',[(s*.868,-.677,.907),(s*.969,-.612,.989)],.032,8)
-        trim.block('Paint',(s*.999,-.61,1.013),(.208,.15,.106),.049,segments=4)
-        fine.block('Chrome',(s*.999,-.536,1.012),(.164,.013,.068),.006)
+        def mirror_ring(y,w,h):
+            return [(s*(1.007+w*math.cos(a)),y+.024*math.cos(a),1.013+h*math.sin(a)) for a in angles(20)]
+        trim.loft('Paint',[mirror_ring(*row) for row in [(-.708,.028,.013),(-.687,.086,.046),
+                  (-.656,.114,.063),(-.59,.123,.069),(-.564,.117,.064)]])
+        fine.loft('Black',[mirror_ring(-.567,.118,.065),mirror_ring(-.551,.116,.062)])
+        fine.loft('Chrome',[mirror_ring(-.553,.103,.052),mirror_ring(-.548,.103,.052)])
         # Twin exhaust surrounds with inset dark bores.
         trim.block('Rim',(s*.536,2.303,.406),(.182,.088,.078),.026,segments=3)
         trim.block('Black',(s*.536,2.344,.406),(.141,.014,.045),.006)
@@ -364,6 +402,33 @@ def build_details(body, m):
     cabin.block('Black',hub,(.144,.089,.093),.027)
     for j in (0,16,24):
         cabin.tube('Black',[hub,rim[j]],.023)
+    # A removable taxi livery. Keep this in its own subassembly so the
+    # default sedan and taxi share the same wheel pivots, doors and cabin.
+    taxi = Parts(m)
+    taxi.block("Black",(0,.25,1.425),(.603,.237,.052),.021)
+    taxi.block("HeadLight",(0,.25,1.516),(.54,.194,.149),.032,segments=3)
+    for sign in [-1,1]:
+        for x in [-.211,.211]:
+            taxi.block("Black",(x,.25+sign*.098,1.518),(.074,.006,.087))
+        for letter,lines in enumerate([("111","010","010","010","010"),
+                                       ("010","101","111","101","101"),
+                                       ("101","101","010","101","101"),
+                                       ("111","010","010","010","111")]):
+            for j,row in enumerate(lines):
+                for i,mark in enumerate(row):
+                    if mark=='1':
+                        x = (1.5-letter)*.078 + (1-i)*.019
+                        taxi.block('Black',(sign*x,.25+sign*.098,1.518+(2-j)*.019),(.019,.006,.019))
+        # Checker strips are individually projected to follow the door curvature.
+        for i in range(36):
+            y = -.933+i*.05
+            for j in range(2):
+                z = .675 + .05*j
+                corners = [project(0,sign,y+u,z+v,.004) for u,v in
+                           [(0,0),(.05,0),(.05,.05),(0,.05)]]
+                taxi.face('Black' if (i+j)%2 else 'Rim',
+                          [taxi.bm.verts.new(p) for p in (corners if sign>0 else corners[::-1])])
+    taxi.finish("Taxi",body)
     trim.finish("Coachwork",body)
     lamps.finish("DrivingLights",body)
     tail.finish("StopLights",body)
@@ -427,7 +492,7 @@ def main():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.fbx(filepath=OUT, use_selection=True, object_types={"MESH", "EMPTY"},
                              apply_unit_scale=True, apply_scale_options="FBX_SCALE_ALL",
-                             axis_forward="-Z", axis_up="Y", mesh_smooth_type="FACE", use_tspace=True,
+                             axis_forward="-Z", axis_up="Y", mesh_smooth_type="FACE", use_tspace=False,
                              path_mode="STRIP", bake_anim=False)
     print("EXPORTED", OUT, sum(len(o.data.polygons) for o in bpy.data.objects if o.type == "MESH"), "polys")
 

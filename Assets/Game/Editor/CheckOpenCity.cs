@@ -12,7 +12,7 @@ namespace Bumbua.EditorTools
     [InitializeOnLoad]
     static class CheckOpenCity
     {
-        const string Report = "Temp/open-city.txt";
+        static string Report(bool photos) => photos ? "Temp/visuals.txt" : "Temp/open-city.txt";
         static Gamepad pad;
         static GamepadState held;
         static int failures;
@@ -21,16 +21,22 @@ namespace Bumbua.EditorTools
         static CheckOpenCity() => EditorApplication.playModeStateChanged += State;
 
         [MenuItem("Tools/AlterHero/Check Open City")]
-        public static void Run()
+        public static void Run() => StartCheck(false);
+
+        [MenuItem("Tools/AlterHero/Check Visuals")]
+        public static void Photos() => StartCheck(true);
+
+        static void StartCheck(bool photos)
         {
             var scene = SceneManager.GetActiveScene();
             if (EditorApplication.isPlayingOrWillChangePlaymode || scene.isDirty ||
                 scene.path != "Assets/Game/Scenes/Main.unity" || SceneManager.sceneCount != 1 || ShotDirector.Requested)
             {
-                File.WriteAllText(Report, "Check skipped. Requires idle editor with only a saved Main scene open.");
+                File.WriteAllText(Report(photos), "Check skipped. Requires idle editor with only a saved Main scene open.");
                 return;
             }
-            File.WriteAllText(Report, "Starting open city check\n");
+            File.WriteAllText(Report(photos), photos ? "Starting visual check\n" : "Starting open city check\n");
+            SessionState.SetBool("Bumbua.Photos", photos);
             SessionState.SetBool("Bumbua.Review", true);
             EditorApplication.isPlaying = true;
         }
@@ -57,7 +63,11 @@ namespace Bumbua.EditorTools
                 InputSystem.onBeforeUpdate -= FeedPad;
                 if (pad != null && pad.added) InputSystem.RemoveDevice(pad);
             }
-            if (state == PlayModeStateChange.EnteredEditMode) SessionState.EraseBool("Bumbua.Review");
+            if (state == PlayModeStateChange.EnteredEditMode)
+            {
+                SessionState.EraseBool("Bumbua.Photos");
+                SessionState.EraseBool("Bumbua.Review");
+            }
         }
 
         static void OnLog(string message, string trace, LogType type)
@@ -77,7 +87,7 @@ namespace Bumbua.EditorTools
             EditorApplication.isPlaying = false;
         }
 
-        static void Log(string text) => File.AppendAllText(Report, text + "\n");
+        static void Log(string text) => File.AppendAllText(Report(SessionState.GetBool("Bumbua.Photos", false)), text + "\n");
         static void Check(bool ok, string name)
         {
             if (!ok) failures++;
@@ -105,6 +115,81 @@ namespace Bumbua.EditorTools
             yield return new WaitForSecondsRealtime(.15f);
         }
 
+        // Repeatable street-level comparisons at a fixed sun angle, using the gameplay camera.
+        static IEnumerator Visuals(PlayerController p, Hud hud, CityLayout city, CityDirector director)
+        {
+            director.Sandbox = true;
+            hud.enabled = false;
+            p.Cam.enabled = false;
+            var cam = Camera.main;
+            var cycle = hud.cycle;
+            cycle.paused = true;
+            cycle.timeOfDay = 15.8f;
+            var profile = hud.graphics.Volume.sharedProfile;
+            profile.TryGet(out UnityEngine.Rendering.HighDefinition.ScreenSpaceReflection reflections);
+            IEnumerator View(string name, Vector3 eye, Vector3 target, float fov, int resolution = 2)
+            {
+                cam.transform.position = eye;
+                cam.transform.LookAt(target);
+                cam.fieldOfView = fov;
+                yield return new WaitForSeconds(2f);
+                ScreenCapture.CaptureScreenshot("Temp/visual-" + name + ".png", resolution);
+                yield return null;
+                yield return null;
+                Log("Captured " + name);
+            }
+
+            var r = city.BlockRect(city.Middle, city.Middle);
+            var sw = new Vector3(r.xMin, city.curbHeight, r.yMin);
+            var west = new Vector3(r.xMin - 6, city.curbHeight + 1.7f, r.yMax + 6);
+            var look = sw + Vector3.up * 8;
+            yield return View("west", west, look, 60);
+            yield return View("native", west, look, 60, 1);
+            reflections.enabled.Override(false);
+            yield return View("west-no-ssr", west, look, 60);
+            reflections.enabled.Override(true);
+            Vector3 spawn = p.transform.position;
+            var car = VehicleController.FindNearest(spawn + new Vector3(10,0,-3.5f), 5);
+            if (car != null)
+            {
+                var kit = car.transform.Find("Model/Body/Taxi");
+                Check(kit != null && !kit.gameObject.activeSelf, "Standard sedan without taxi kit");
+                var point = car.transform.position + Vector3.up * .78f;
+                yield return View("sedan", point + new Vector3(-4.7f,.81f,-4.4f), point, 24);
+                yield return View("tail", point + new Vector3(4.5f,.7f,-4.4f), point, 24);
+            }
+            else Check(false, "Starting sedan present");
+            var stop = sw + new Vector3(27.3f, 1.35f, 1.2f);
+            yield return View("shelter", stop + new Vector3(-3.6f,.32f,-6f), stop, 34);
+            p.transform.rotation = Quaternion.Euler(0,210,0);
+            yield return View("suit", spawn + new Vector3(-.72f,1.55f,-1.4f), spawn + Vector3.up * 1.48f, 37);
+            p.Powers.Switch(HeroId.Aegis, false);
+            yield return View("helmet", spawn + new Vector3(.06f,1.59f,-1.4f), spawn + Vector3.up * 1.54f, 36);
+            cycle.timeOfDay = 19.4f;
+            // Allow eye adaptation to settle after the jump from full sun.
+            yield return new WaitForSeconds(3f);
+            yield return View("dusk", west, look, 60);
+            yield return View("windows", stop + new Vector3(-3f, 3.8f, -9f), stop + Vector3.up * 3.5f, 40);
+            var assets = GameAssets.Instance;
+            var yellow = System.Array.Find(assets.carPaints, paint => paint != null && paint.name == "Paint_Yellow");
+            var taxi = VehicleController.Create(assets.carPrefab, yellow, city.Highway + Vector3.up * .15f, Quaternion.Euler(0,90,0));
+            p.Teleport(taxi.transform.TransformPoint(taxi.DriverExitLocal));
+            yield return new WaitForSeconds(.65f);
+            yield return Tap(GamepadButton.North);
+            yield return new WaitForSeconds(.6f);
+            var sign = taxi.transform.Find("Model/Body/Taxi");
+            Check(sign != null && sign.gameObject.activeInHierarchy, "Taxi sign and doors");
+            var beams = taxi.GetComponentsInChildren<Light>();
+            Check(taxi.PlayerControlled && beams.Length == 2 &&
+                System.Array.TrueForAll(beams, l => l.type == LightType.Spot && l.isActiveAndEnabled), "Low beams at dusk");
+            var focus = taxi.transform.position + Vector3.up * .78f;
+            yield return View("taxi", focus + new Vector3(4.8f,.72f,4.5f), focus, 26);
+            cycle.timeOfDay = 15.8f;
+            yield return new WaitForSeconds(.5f);
+            Check(beams.Length == 2 && System.Array.TrueForAll(beams, l => !l.enabled), "Low beams off in daylight");
+            yield return View("cab", focus + new Vector3(4.8f,.72f,4.5f), focus, 26);
+        }
+
         static IEnumerator Exercise()
         {
             Log("Play mode entered");
@@ -129,6 +214,13 @@ namespace Bumbua.EditorTools
             var powers = p.Powers;
             var city = GameBootstrap.Layout;
             var director = CityDirector.Instance;
+            if (SessionState.GetBool("Bumbua.Photos", false))
+            {
+                yield return Visuals(p, hud, city, director);
+                Log($"Visual check completed with {failures} failure(s)");
+                EditorApplication.isPlaying = false;
+                yield break;
+            }
             Check(powers.Hero.id == HeroId.Zenith, "Playable starting hero");
             foreach (var point in new[] {city.Highway, city.Tunnel, city.Beach})
             {

@@ -1,0 +1,29 @@
+{
+ "asset": "modular_metal_gutter",
+ "source": "https://polyhaven.com/a/modular_metal_gutter",
+ "license": "CC0 1.0",
+ "materials": [
+  {
+   "name": "modular_metal_gutter",
+   "albedo": "modular_metal_gutter_diff_1k.jpg",
+   "normal": "modular_metal_gutter_nor_gl_1k.jpg",
+   "arm": "modular_metal_gutter_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "modular_metal_gutter.001",
+   "albedo": "modular_metal_gutter_diff_1k.jpg",
+   "normal": "modular_metal_gutter_nor_gl_1k.jpg",
+   "arm": "modular_metal_gutter_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  }
+ ]
+}

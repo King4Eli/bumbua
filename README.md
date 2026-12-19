@@ -29,6 +29,12 @@ A third-person superhero sandbox prototype for Unity 6 HDRP. Choose an original 
 - A saved local profile retains the wallet, role, property deeds, custom identity, costumes and contract progress. World damage, current incidents, wanted level and public standing reset with the session.
 - **F6** cycles clear skies, cloud, rain and storms. Weather also changes over time. Roads become more reflective and lose grip in rain.
 
+## Street-level detail
+
+![Blender sedan parked by a bus shelter in the downtown district, captured in Unity](Docs/downtown-sedan.png)
+
+Look for the [historic block](Docs/visual-benchmark.md) beside the starting car. The surrounding avenues have glass bus shelters and parking pay stations. Yellow sedans carry a roof sign and checkered door strips. Brake lights respond to braking, and the car you drive projects low beams at night, in heavy rain and underground. Hold **T** to watch the lights change.
+
 ## Controls
 | | |
 |---|---|
@@ -72,6 +78,9 @@ The 15 weapons: Pistol (infinite ammo), Heavy Revolver, Machine Pistol, SMG, Ass
 Everything is procedural: gun meshes are built from primitives, sounds are synthesized, and blood, smoke, fire and decal textures are generated at startup. Run **Tools > AlterHero > Setup Project** again to save the FX materials as assets so their shader variants are included in player builds. In the editor they are created at runtime when missing.
 
 ## Regression checks
+
+Run **Tools > AlterHero > Check Visuals** with only the saved Main scene open in Edit Mode. It enters Play Mode, frames the car, downtown, costumes and night lighting, and checks the two sedan variants and low beams. Find the report in `Temp/visuals.txt` and the captures in `Temp/visual-*.png`. The camera and time changes end when the check exits Play Mode.
+
 Run **Tools > AlterHero > Check Open City** with a saved Main scene in Edit Mode. The check enters Play Mode and uses a virtual gamepad. Let it finish without pressing controls. It checks the generated city, traversal, menus, NPC and wanted responses, weather, damage, property purchases and custom identities. It exits Play Mode and writes `Temp/open-city.txt` and `Temp/city-*.png` without saving test progression.
 
 Run **Tools > AlterHero > Check Player Pose** in Unity to measure sideways movement during locomotion. The test checks the seated civilian against the sedan body at three headings, then checks every powered character including costume pieces. It uses an isolated preview scene and writes results to the Console and `Temp/player-pose.txt`.
@@ -88,7 +97,7 @@ In Play Mode, test a controller with the keyboard disconnected. Check jumping ju
 - `Tools/blender/install_asset_packs.py` installs MakeHuman CC0 asset packs into MPFB.
 - `Tools/blender/characters.json` is the character roster: body shape, skin, hair, clothes, eye colour.
 - `Tools/blender/make_characters.py` generates the rigged FBX files, texture copies and a material manifest into `Assets/Game/Art/Characters`.
-- `Tools/blender/make_vehicle.py` generates the procedural sedan (`Assets/Game/Art/Vehicles`).
+- `Tools/blender/make_vehicle.py` builds the sedan and its removable taxi kit in one FBX (`Assets/Game/Art/Vehicles`). Keep the body, wheel pivots, lamp assemblies and taxi node names intact for Unity.
 - `Tools/blender/make_animations.py` converts CMU motion-capture BVH files (mocap.cs.cmu.edu, free for any use) into loopable idle, walk, jog and run clips (`Assets/Game/Art/Animations`).
 
 ```

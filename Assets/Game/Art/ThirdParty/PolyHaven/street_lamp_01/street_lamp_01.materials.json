@@ -1,0 +1,40 @@
+{
+ "asset": "street_lamp_01",
+ "source": "https://polyhaven.com/a/street_lamp_01",
+ "license": "CC0 1.0",
+ "materials": [
+  {
+   "name": "street_lamp_01",
+   "albedo": "street_lamp_01_diff_1k.jpg",
+   "normal": "street_lamp_01_nor_gl_1k.jpg",
+   "arm": "street_lamp_01_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "street_lamp_01_bulb",
+   "albedo": "street_lamp_01_diff_1k.jpg",
+   "normal": "street_lamp_01_nor_gl_1k.jpg",
+   "arm": "street_lamp_01_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "street_lamp_01_glass",
+   "albedo": "street_lamp_01_diff_1k.jpg",
+   "normal": "street_lamp_01_nor_gl_1k.jpg",
+   "arm": "street_lamp_01_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "transparent"
+  }
+ ]
+}

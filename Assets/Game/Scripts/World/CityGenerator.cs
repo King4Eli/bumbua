@@ -185,6 +185,18 @@ namespace Bumbua
                 return;
             }
 
+            BuildTransit(bx, bz, r, blockRoot);
+            // Visual benchmark: the spawn block is assembled from scanned CC0 modular kits when imported.
+            if (bx == layout.Middle && bz == layout.Middle && BenchmarkBlock.Ready(m_Assets))
+            {
+                layout.isPark[bx, bz] = false;
+                if (m_Assets.pbrSidewalk != null)
+                    slabGo.GetComponent<MeshRenderer>().sharedMaterials = new[] { m_Assets.pbrSidewalk, m_Assets.pbrSidewalk };
+                int modules = BenchmarkBlock.Build(m_Assets, r, layout.sidewalkWidth, layout.curbHeight, blockRoot, lampHeads, windowMaterials);
+                Debug.Log($"[Benchmark] block {bx},{bz}: {modules} modules");
+                return;
+            }
+
             BuildLamps(r, blockRoot);
             BuildFurniture(r, blockRoot);
             if (!park && R() < 0.5f) BuildStreetTrees(r, blockRoot);
@@ -499,7 +511,7 @@ namespace Bumbua
             WorldDamage.Register(go, 60f);
         }
 
-        static void Cylinder(MeshBuilder mb, int sub, Vector3 a, Vector3 b, float ra, float rb, int seg, float vScale)
+        internal static void Cylinder(MeshBuilder mb, int sub, Vector3 a, Vector3 b, float ra, float rb, int seg, float vScale)
         {
             Vector3 axis = (b - a).normalized;
             Vector3 n0 = Vector3.Cross(axis, Mathf.Abs(axis.y) > 0.9f ? Vector3.right : Vector3.up).normalized;

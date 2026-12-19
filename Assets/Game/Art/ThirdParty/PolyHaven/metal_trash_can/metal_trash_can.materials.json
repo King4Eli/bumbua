@@ -1,0 +1,40 @@
+{
+ "asset": "metal_trash_can",
+ "source": "https://polyhaven.com/a/metal_trash_can",
+ "license": "CC0 1.0",
+ "materials": [
+  {
+   "name": "metal_trash_can",
+   "albedo": "metal_trash_can_diff_1k.jpg",
+   "normal": "metal_trash_can_nor_gl_1k.jpg",
+   "arm": "metal_trash_can_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "metal_trash_can_rust",
+   "albedo": "metal_trash_can_rust_diff_1k.jpg",
+   "normal": "metal_trash_can_rust_nor_gl_1k.jpg",
+   "arm": "metal_trash_can_rust_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "metal_trash_can_rust.001",
+   "albedo": "metal_trash_can_rust_diff_1k.jpg",
+   "normal": "metal_trash_can_rust_nor_gl_1k.jpg",
+   "arm": "metal_trash_can_rust_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  }
+ ]
+}

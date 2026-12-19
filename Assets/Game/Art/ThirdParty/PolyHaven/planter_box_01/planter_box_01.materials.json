@@ -1,0 +1,18 @@
+{
+ "asset": "planter_box_01",
+ "source": "https://polyhaven.com/a/planter_box_01",
+ "license": "CC0 1.0",
+ "materials": [
+  {
+   "name": "planter_box_01",
+   "albedo": "planter_box_01_diff_1k.jpg",
+   "normal": "planter_box_01_nor_gl_1k.jpg",
+   "arm": "planter_box_01_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  }
+ ]
+}

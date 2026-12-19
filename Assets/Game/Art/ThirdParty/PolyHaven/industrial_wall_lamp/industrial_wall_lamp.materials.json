@@ -1,0 +1,29 @@
+{
+ "asset": "industrial_wall_lamp",
+ "source": "https://polyhaven.com/a/industrial_wall_lamp",
+ "license": "CC0 1.0",
+ "materials": [
+  {
+   "name": "industrial_wall_lamp",
+   "albedo": "industrial_wall_lamp_diff_1k.jpg",
+   "normal": "industrial_wall_lamp_nor_gl_1k.jpg",
+   "arm": "industrial_wall_lamp_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "industrial_wall_lamp_glass",
+   "albedo": "industrial_wall_lamp_glass_diff_1k.jpg",
+   "normal": "industrial_wall_lamp_glass_nor_gl_1k.jpg",
+   "arm": "industrial_wall_lamp_glass_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "transparent"
+  }
+ ]
+}

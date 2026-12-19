@@ -1,0 +1,18 @@
+{
+ "asset": "power_box_01",
+ "source": "https://polyhaven.com/a/power_box_01",
+ "license": "CC0 1.0",
+ "materials": [
+  {
+   "name": "power_box_01",
+   "albedo": "power_box_01_diff_1k.jpg",
+   "normal": "power_box_01_nor_gl_1k.jpg",
+   "arm": "power_box_01_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  }
+ ]
+}

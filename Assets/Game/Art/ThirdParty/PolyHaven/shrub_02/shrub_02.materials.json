@@ -1,0 +1,18 @@
+{
+ "asset": "shrub_02",
+ "source": "https://polyhaven.com/a/shrub_02",
+ "license": "CC0 1.0",
+ "materials": [
+  {
+   "name": "shrub_02",
+   "albedo": "shrub_02_diff_1k.jpg",
+   "normal": "shrub_02_nor_gl_1k.jpg",
+   "arm": "shrub_02_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "cutout"
+  }
+ ]
+}

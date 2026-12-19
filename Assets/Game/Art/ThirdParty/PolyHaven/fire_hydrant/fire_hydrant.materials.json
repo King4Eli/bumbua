@@ -1,0 +1,29 @@
+{
+ "asset": "fire_hydrant",
+ "source": "https://polyhaven.com/a/fire_hydrant",
+ "license": "CC0 1.0",
+ "materials": [
+  {
+   "name": "fire_hydrant",
+   "albedo": "fire_hydrant_diff_1k.jpg",
+   "normal": "fire_hydrant_nor_gl_1k.jpg",
+   "arm": "fire_hydrant_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "fire_hydrant_aged",
+   "albedo": "fire_hydrant_aged_diff_1k.jpg",
+   "normal": "fire_hydrant_aged_nor_gl_1k.jpg",
+   "arm": "fire_hydrant_aged_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  }
+ ]
+}

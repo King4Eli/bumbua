@@ -22,3 +22,6 @@
 # Unity Version Control (Plastic) workspace files
 /.plastic/
 ignore.conf
+
+# Raw third-party downloads (re-fetch with Tools/assets/fetch_polyhaven.ps1)
+/ThirdParty/PolyHaven/raw/

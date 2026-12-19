@@ -1,0 +1,18 @@
+{
+ "asset": "water_manhole_cover",
+ "source": "https://polyhaven.com/a/water_manhole_cover",
+ "license": "CC0 1.0",
+ "materials": [
+  {
+   "name": "water_manhole_cover",
+   "albedo": "water_manhole_cover_diff_1k.jpg",
+   "normal": "water_manhole_cover_nor_gl_1k.jpg",
+   "arm": "water_manhole_cover_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  }
+ ]
+}

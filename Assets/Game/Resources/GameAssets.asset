@@ -12,6 +12,32 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 48367d5f713fe2b48b13bcb27dfcfc82, type: 3}
   m_Name: GameAssets
   m_EditorClassIdentifier: Assembly-CSharp::Bumbua.GameAssets
+  thirdPartyModels:
+  - {fileID: 919132149155446097, guid: ce8d817aa07650d4ab3097b9f9a5b0d0, type: 3}
+  - {fileID: 919132149155446097, guid: 3a8b41b7321c9a94982a332e896258cb, type: 3}
+  - {fileID: 919132149155446097, guid: 93ff1486d990f3c449e3d6b5eace48d0, type: 3}
+  - {fileID: 919132149155446097, guid: 1669db5622704c14fbc00f3975d9a361, type: 3}
+  - {fileID: 919132149155446097, guid: c8d5123eaf4ddb04abae68083c6d0db0, type: 3}
+  - {fileID: 919132149155446097, guid: d00800a54d75d4e4685efc6ba8d0167b, type: 3}
+  - {fileID: 919132149155446097, guid: c71160915eaf348468f159922c3bad14, type: 3}
+  - {fileID: 919132149155446097, guid: bf7013c4bcbdbbf43aba39dc38629d64, type: 3}
+  - {fileID: 919132149155446097, guid: 5303c90bc7d8aed48b9d22376ab324bc, type: 3}
+  - {fileID: 919132149155446097, guid: eb8d2ba890eced646af765c3540c4a97, type: 3}
+  - {fileID: 919132149155446097, guid: af9a7beb24ea2d044ac1098e74dec27a, type: 3}
+  - {fileID: 919132149155446097, guid: b42f9ebad782aa444ab796c7d5d704cc, type: 3}
+  - {fileID: 919132149155446097, guid: 5d384dd513dfc8b4fa08ff1b4eee45a1, type: 3}
+  - {fileID: 919132149155446097, guid: 05ff8ae0c89c2d54f8717b91e6265cc8, type: 3}
+  - {fileID: 919132149155446097, guid: 87ece3c1b4e0e514bb8557627a34fb5f, type: 3}
+  - {fileID: 919132149155446097, guid: 3f87eff66d7e07845a5c6cb637d9151d, type: 3}
+  - {fileID: 919132149155446097, guid: 601915ad7f8ea4d48a5fa7bff7d0aa27, type: 3}
+  - {fileID: 919132149155446097, guid: 4e31c410c622e2946851e7df049b6a20, type: 3}
+  - {fileID: 919132149155446097, guid: 92580a52bf760db4485064555dfd668b, type: 3}
+  - {fileID: 919132149155446097, guid: dce00920191b37b4fa7ca4c9c53295da, type: 3}
+  - {fileID: 919132149155446097, guid: bf2a96140289e09498ba9ca5082ed894, type: 3}
+  - {fileID: 919132149155446097, guid: 50413bd929712f0439b06cc945f78854, type: 3}
+  pbrAsphalt: {fileID: 2100000, guid: 63fad54abcbd2734181eaefd8d5e6620, type: 2}
+  pbrSidewalk: {fileID: 2100000, guid: 253ced44bb221da479a732917faf74fc, type: 2}
+  pbrPaving: {fileID: 2100000, guid: f37da1ef5e4a4be4fbb3a85928d00b20, type: 2}
   playerPrefab: {fileID: 919132149155446097, guid: 2195e51a46dbeea45b3fe015659a4ab9, type: 3}
   pedestrianPrefabs:
   - {fileID: 919132149155446097, guid: 272de8df0489a15489b2c7184cb485e6, type: 3}

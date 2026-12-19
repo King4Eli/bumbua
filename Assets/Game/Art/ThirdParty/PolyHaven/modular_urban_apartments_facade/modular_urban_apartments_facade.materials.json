@@ -1,0 +1,62 @@
+{
+ "asset": "modular_urban_apartments_facade",
+ "source": "https://polyhaven.com/a/modular_urban_apartments_facade",
+ "license": "CC0 1.0",
+ "materials": [
+  {
+   "name": "modular_urban_apartments_facade_glass",
+   "albedo": "modular_urban_apartments_facade_objects_diff_2k.jpg",
+   "normal": "modular_urban_apartments_facade_objects_nor_gl_2k.jpg",
+   "arm": "modular_urban_apartments_facade_objects_arm_2k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "transparent"
+  },
+  {
+   "name": "modular_urban_apartments_facade_objects",
+   "albedo": "modular_urban_apartments_facade_objects_diff_2k.jpg",
+   "normal": "modular_urban_apartments_facade_objects_nor_gl_2k.jpg",
+   "arm": "modular_urban_apartments_facade_objects_arm_2k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "modular_urban_apartments_facade_plaster",
+   "albedo": "modular_urban_apartments_facade_plaster_diff_2k.jpg",
+   "normal": "modular_urban_apartments_facade_plaster_nor_gl_2k.jpg",
+   "arm": "modular_urban_apartments_facade_plaster_arm_2k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "modular_urban_apartments_facade_trim_01",
+   "albedo": "modular_urban_apartments_facade_trim_01_diff_2k.jpg",
+   "normal": "modular_urban_apartments_facade_trim_01_nor_gl_2k.jpg",
+   "arm": "modular_urban_apartments_facade_trim_01_arm_2k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "modular_urban_apartments_facade_trim_02",
+   "albedo": "modular_urban_apartments_facade_trim_02_diff_2k.jpg",
+   "normal": "modular_urban_apartments_facade_trim_02_nor_gl_2k.jpg",
+   "arm": "modular_urban_apartments_facade_trim_02_arm_2k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  }
+ ]
+}

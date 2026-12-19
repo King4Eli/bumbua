@@ -1,0 +1,51 @@
+{
+ "asset": "exterior_aircon_unit",
+ "source": "https://polyhaven.com/a/exterior_aircon_unit",
+ "license": "CC0 1.0",
+ "materials": [
+  {
+   "name": "exterior_aircon_unit_01",
+   "albedo": "exterior_aircon_unit_01_diff_1k.jpg",
+   "normal": "exterior_aircon_unit_01_nor_gl_1k.jpg",
+   "arm": "exterior_aircon_unit_01_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "exterior_aircon_unit_02",
+   "albedo": "",
+   "normal": "exterior_aircon_unit_02_nor_gl_1k.jpg",
+   "arm": "exterior_aircon_unit_02_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "exterior_aircon_unit_01_opacity_1k.jpg",
+   "blend": "cutout"
+  },
+  {
+   "name": "exterior_aircon_unit_rusted_01",
+   "albedo": "exterior_aircon_unit_rusted_01_diff_1k.jpg",
+   "normal": "exterior_aircon_unit_rusted_01_nor_gl_1k.jpg",
+   "arm": "exterior_aircon_unit_rusted_01_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "",
+   "blend": "opaque"
+  },
+  {
+   "name": "exterior_aircon_unit_rusted_02",
+   "albedo": "",
+   "normal": "exterior_aircon_unit_rusted_02_nor_gl_1k.jpg",
+   "arm": "exterior_aircon_unit_rusted_02_arm_1k.jpg",
+   "rough": "",
+   "metal": "",
+   "ao": "",
+   "alpha": "exterior_aircon_unit_rusted_02_opacity_1k.jpg",
+   "blend": "cutout"
+  }
+ ]
+}

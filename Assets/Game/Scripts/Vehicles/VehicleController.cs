@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering.HighDefinition;
 
 namespace Bumbua
 {
@@ -83,8 +84,105 @@ namespace Bumbua
                     0.8f, 3.2f, new Color(0.05f, 0.05f, 0.05f, 0.8f), new Color(0.12f, 0.12f, 0.12f, 0f), 0.3f, 0.6f);
         }
 
+        // The Blender lamp assemblies each have a single emissive material. Change
+        // their luminance only on state transitions, without duplicating paint assets.
+        static readonly int Emission = Shader.PropertyToID("_EmissiveColor");
+        static MaterialPropertyBlock s_Lamp;
+        MeshRenderer m_Heads, m_Stops, m_Taxi;
+        int m_SignSlot = -1;
+        Light[] m_Beams;
+        int m_Lighting = -1;
+        float m_LastTrafficSpeed;
+
+        void SetupDetails(Transform model, Material paint)
+        {
+            var body = model.Find("Body");
+            if (body == null) return;
+            m_Heads = body.Find("DrivingLights")?.GetComponent<MeshRenderer>();
+            m_Stops = body.Find("StopLights")?.GetComponent<MeshRenderer>();
+            var taxi = body.Find("Taxi");
+            if (taxi != null)
+            {
+                taxi.gameObject.SetActive(paint != null && paint.name == "Paint_Yellow");
+                if (taxi.gameObject.activeSelf && taxi.TryGetComponent(out m_Taxi))
+                    m_SignSlot = System.Array.FindIndex(m_Taxi.sharedMaterials,
+                        mat => mat != null && mat.name == "Car_HeadLight");
+            }
+
+            // The wheel arches, exterior glass, lamps and mirrors remain at distance.
+            var fine = body.Find("FineTrim")?.GetComponent<Renderer>();
+            var seats = body.Find("Cockpit")?.GetComponent<Renderer>();
+            if (fine != null && seats != null)
+            {
+                var lod = model.gameObject.AddComponent<LODGroup>();
+                lod.SetLODs(new[] { new LOD(.078f, new[] { fine, seats }) });
+                lod.RecalculateBounds();
+            }
+        }
+
+        void UpdateLamps()
+        {
+            if (m_Heads == null || m_Stops == null) return;
+            var moving = m_Traffic != null && m_Traffic.enabled;
+            bool running = !Wrecked && (moving || PlayerControlled);
+            bool night = DayNightCycle.AfterDark || transform.position.y < -1;
+            bool dim = night || CityWeather.Rain > .42f;
+            float speed = moving ? m_Traffic.CurrentSpeed : 0;
+            bool braking = running && (moving ? speed < .25f || speed < m_LastTrafficSpeed - .01f :
+                m_Brake > .08f || m_Handbrake);
+            m_LastTrafficSpeed = speed;
+            int mode = (running ? 1 : 0) | (dim ? 2 : 0) | (braking ? 4 : 0) | (PlayerControlled ? 8 : 0) | (night ? 16 : 0);
+            if (mode == m_Lighting) return;
+            m_Lighting = mode;
+            s_Lamp ??= new MaterialPropertyBlock();
+            // HDRP expects linear luminance. Use vectors to avoid an sRGB conversion
+            // of the HDR values and keep the small lenses readable at night.
+            float head = night ? 60 : dim ? 1300 : 650;
+            float tail = night ? 5 : 185;
+            float stop = night ? 48 : 1700;
+            float sign = night ? 4 : 420;
+            s_Lamp.SetVector(Emission, new Vector4(1f, .96f, .89f, 1) * (running ? head : 0));
+            m_Heads.SetPropertyBlock(s_Lamp);
+            s_Lamp.SetVector(Emission, new Vector4(1, .028f, .009f, 1) *
+                (braking ? stop : running && dim ? tail : 0));
+            m_Stops.SetPropertyBlock(s_Lamp);
+            if (m_SignSlot >= 0)
+            {
+                s_Lamp.SetVector(Emission, new Vector4(1, .86f, .52f, 1) * (running ? sign : 0));
+                m_Taxi.SetPropertyBlock(s_Lamp, m_SignSlot);
+            }
+
+            // Only the player's pair casts beams. Traffic uses the lit lens meshes.
+            bool on = running && dim && PlayerControlled;
+            if (on && m_Beams == null)
+            {
+                m_Beams = new Light[2];
+                for (int i = 0; i < 2; i++)
+                {
+                    var beam = new GameObject("Low beam");
+                    beam.transform.SetParent(transform, false);
+                    float side = i == 0 ? -1 : 1;
+                    beam.transform.localPosition = new Vector3(.6f * side, .64f, 2.42f);
+                    beam.transform.localRotation = Quaternion.Euler(5, side * 5, 0);
+                    var light = beam.AddComponent<Light>();
+                    light.type = LightType.Spot;
+                    beam.AddComponent<HDAdditionalLightData>();
+                    light.color = new Color(1,.96f,.9f);
+                    light.lightUnit = UnityEngine.Rendering.LightUnit.Lumen;
+                    light.intensity = 1650;
+                    light.spotAngle = 54;
+                    light.innerSpotAngle = 24;
+                    light.range = 39;
+                    light.shadows = LightShadows.None;
+                    m_Beams[i] = light;
+                }
+            }
+            if (m_Beams != null) foreach (var beam in m_Beams) beam.enabled = on;
+        }
+
         void LateUpdate()
         {
+            UpdateLamps();
             if (Wrecked)
             {
                 if (Time.time < m_BurnUntil) EngineFire(1f);
@@ -152,11 +250,17 @@ namespace Bumbua
 
             // Collision: a box for the lower body plus a smaller one for the cabin.
             var bounds = new Bounds(Vector3.zero, Vector3.zero);
-            bool init = false;
-            foreach (var r in model.GetComponentsInChildren<MeshRenderer>())
+            var shell = model.transform.Find("Body")?.GetComponent<MeshRenderer>();
+            if (shell != null) bounds = shell.bounds;
+            else
             {
-                if (r.name.StartsWith("Wheel")) continue;
-                if (!init) { bounds = r.bounds; init = true; } else bounds.Encapsulate(r.bounds);
+                // Fallback for imports without a separate shell mesh.
+                bool init = false;
+                foreach (var r in model.GetComponentsInChildren<MeshRenderer>())
+                {
+                    if (r.name.StartsWith("Wheel")) continue;
+                    if (!init) { bounds = r.bounds; init = true; } else bounds.Encapsulate(r.bounds);
+                }
             }
             Vector3 c = root.transform.InverseTransformPoint(bounds.center);
             var lower = root.AddComponent<BoxCollider>();
@@ -179,6 +283,7 @@ namespace Bumbua
 
             var vc = root.AddComponent<VehicleController>();
             vc.SetupWheels(fl, fr, rl, rr);
+            vc.SetupDetails(model.transform, paint);
             return vc;
         }
 

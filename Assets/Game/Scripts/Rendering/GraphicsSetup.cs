@@ -62,13 +62,13 @@ namespace Bumbua
             tone.mode.Override(TonemappingMode.ACES);
 
             var bloom = profile.Add<Bloom>(true);
-            bloom.intensity.Override(0.16f);
-            bloom.scatter.Override(0.7f);
+            bloom.intensity.Override(.085f);
+            bloom.scatter.Override(.52f);
             bloom.threshold.Override(0.9f);
 
             var ssao = profile.Add<ScreenSpaceAmbientOcclusion>(true);
-            ssao.intensity.Override(1.6f);
-            ssao.radius.Override(1.6f);
+            ssao.intensity.Override(1.05f);
+            ssao.radius.Override(.85f);
             ssao.directLightingStrength.Override(0.2f);
 
             m_SSR = profile.Add<ScreenSpaceReflection>(true);
@@ -87,7 +87,7 @@ namespace Bumbua
             contact.opacity.Override(0.9f);
 
             var shadows = profile.Add<HDShadowSettings>(true);
-            shadows.maxShadowDistance.Override(500f);
+            shadows.maxShadowDistance.Override(260f);
             shadows.cascadeShadowSplitCount.Override(4);
 
             var micro = profile.Add<MicroShadowing>(true);
@@ -104,7 +104,7 @@ namespace Bumbua
             SetMood(0f);
 
             var vignette = profile.Add<Vignette>(true);
-            vignette.intensity.Override(0.22f);
+            vignette.intensity.Override(0.14f);
             vignette.smoothness.Override(0.45f);
 
             var aberration = profile.Add<ChromaticAberration>(true);
@@ -117,7 +117,7 @@ namespace Bumbua
 
             // Ghosts and streaks from the sun, headlights, neon and muzzle flashes.
             var flare = profile.Add<ScreenSpaceLensFlare>(true);
-            flare.intensity.Override(0.35f);
+            flare.intensity.Override(0.18f);
             flare.firstFlareIntensity.Override(0.6f);
             flare.secondaryFlareIntensity.Override(0.4f);
             flare.warpedFlareIntensity.Override(0.3f);
@@ -125,8 +125,8 @@ namespace Bumbua
             flare.streaksLength.Override(0.35f);
 
             var blur = profile.Add<MotionBlur>(true);
-            blur.intensity.Override(0.12f);
-            blur.maximumVelocity.Override(120f);
+            blur.intensity.Override(.055f);
+            blur.maximumVelocity.Override(36f);
 
             if (assets != null && assets.skinDiffusionProfile != null)
             {
@@ -158,7 +158,10 @@ namespace Bumbua
             m_CamData.deepLearningSuperSamplingUseCustomAttributes = true;
             m_CamData.deepLearningSuperSamplingUseOptimalSettings = true;
             m_CamData.deepLearningSuperSamplingSharpening = 0.45f;
-            m_CamData.taaSharpenStrength = 0.6f;
+            m_CamData.taaSharpenStrength = .4f;
+            m_CamData.taaBaseBlendFactor = .81f;
+            m_CamData.taaMotionVectorRejection = .3f;
+            m_CamData.taaAntiHistoryRinging = true;
             m_CamData.taaSharpenMode = HDAdditionalCameraData.TAASharpenMode.ContrastAdaptiveSharpening;
             SetDlss(HDDynamicResolutionPlatformCapabilities.DLSSDetected);
         }
@@ -177,13 +180,13 @@ namespace Bumbua
         {
             float t = Mathf.Clamp01(overcast);
             m_Color.saturation.Override(Mathf.Lerp(4f, -22f, t));
-            m_Color.contrast.Override(Mathf.Lerp(12f, 6f, t));
+            m_Color.contrast.Override(Mathf.Lerp(5f, 3f, t));
             m_Balance.temperature.Override(Mathf.Lerp(3f, -10f, t));
             m_Balance.tint.Override(Mathf.Lerp(0f, -9f, t));            // negative tint leans green
             m_Split.shadows.Override(Color.Lerp(new Color(.46f, .5f, .54f), new Color(.42f, .52f, .47f), t));
             m_Split.highlights.Override(Color.Lerp(new Color(.56f, .52f, .46f), new Color(.5f, .54f, .54f), t));
             m_Split.balance.Override(0f);
-            m_Tones.shadows.Override(Vector4.Lerp(new Vector4(1f, 1f, 1.02f, 0f), new Vector4(.98f, 1.03f, 1f, -.02f), t));
+            m_Tones.shadows.Override(Vector4.Lerp(new Vector4(1f, 1f, 1.02f, .035f), new Vector4(.98f, 1.03f, 1f, .015f), t));
             m_Tones.highlights.Override(Vector4.Lerp(new Vector4(1.02f, 1f, .98f, 0f), new Vector4(.99f, 1.01f, 1f, -.04f), t));
             m_Lift.lift.Override(new Vector4(1f, 1f, 1f, .025f * t));   // hazy, milky blacks under cloud
         }
@@ -229,7 +232,9 @@ namespace Bumbua
                         float t = (float)rng.NextDouble();
                         px[i] = Color.Lerp(new Color(1f, 0.85f, 0.7f), new Color(0.75f, 0.85f, 1f), t) * b;
                     }
-                    else px[i] = Color.black;
+                    // Low city skyglow keeps the night sky and reflections legible
+                    // away from the street lamps. Daylight overwhelms this term.
+                    else px[i] = new Color(.022f, .036f, .066f);
                 }
                 cube.SetPixels(px, (CubemapFace)f);
             }

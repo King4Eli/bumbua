@@ -48,6 +48,7 @@ namespace Bumbua.EditorTools
                     catch (System.Exception e) { Debug.LogException(e); File.WriteAllText(Path.Combine(Temp, "bumbua_setup_done.txt"), "error: " + e.Message); }
                     break;
                 case "citycheck": CheckOpenCity.Run(); break;
+                case "photocheck": CheckOpenCity.Photos(); break;
                 case "setup":
                     if (EditorApplication.isPlaying) { EditorApplication.isPlaying = false; File.WriteAllText(CmdFile, cmd); break; }
                     try { ProjectSetup.Setup(); File.WriteAllText(Path.Combine(Temp, "bumbua_setup_done.txt"), "ok"); }

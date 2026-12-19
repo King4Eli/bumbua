@@ -12,6 +12,73 @@ namespace Bumbua
     public static class HeroCostume
     {
         static readonly Dictionary<string, Material> s_Cache = new Dictionary<string, Material>();
+        static Texture s_Weave;
+        static Texture2D s_Grain;
+
+        enum FinishKind { Skin, Fabric, Leather, Alloy, Glass }
+
+        // Only register our material copies. Retaining the dry values prevents repeated
+        // weather transitions from accumulating colour or flattening a skin's specular map.
+        readonly struct Wettable
+        {
+            public readonly Material material;
+            readonly Color dry;
+            readonly float darkening, gloss, low, high;
+            readonly bool masked;
+
+            public Wettable(Material m, FinishKind finish)
+            {
+                material = m;
+                dry = m.GetColor("_BaseColor");
+                masked = m.GetTexture("_MaskMap") != null;
+                low = m.GetFloat(masked ? "_SmoothnessRemapMin" : "_Smoothness");
+                high = masked ? m.GetFloat("_SmoothnessRemapMax") : low;
+                (darkening, gloss) = finish switch
+                {
+                    FinishKind.Fabric => (.24f, .29f),
+                    FinishKind.Leather => (.16f, .24f),
+                    FinishKind.Skin => (.035f, .17f),
+                    _ => (.04f, .12f)
+                };
+            }
+
+            public void Apply(float rain)
+            {
+                Color tint = dry * (1f - rain * darkening);
+                tint.a = dry.a;
+                material.SetColor("_BaseColor", tint);
+                if (masked)
+                {
+                    material.SetFloat("_SmoothnessRemapMin", Mathf.Clamp01(low + rain * gloss));
+                    material.SetFloat("_SmoothnessRemapMax", Mathf.Clamp01(high + rain * gloss));
+                }
+                else material.SetFloat("_Smoothness", Mathf.Clamp01(low + rain * gloss));
+            }
+        }
+
+        static readonly List<Wettable> s_Weather = new List<Wettable>();
+        static int s_RainStep;
+
+        public static void SetRain(float rain)
+        {
+            int step = Mathf.RoundToInt(Mathf.Clamp01(rain) * 20);
+            if (s_RainStep == step) return;
+            s_RainStep = step;
+            for (int i = s_Weather.Count - 1; i >= 0; i--)
+            {
+                var finish = s_Weather[i];
+                if (finish.material == null) s_Weather.RemoveAt(i);
+                else finish.Apply(step * .05f);
+            }
+        }
+
+        static void Register(Material m, FinishKind kind)
+        {
+            if (kind == FinishKind.Glass) return;
+            var finish = new Wettable(m, kind);
+            s_Weather.Add(finish);
+            if (s_RainStep != 0) finish.Apply(s_RainStep * .05f);
+        }
 
         public static void Apply(GameObject character, HeroDef def)
         {
@@ -28,7 +95,15 @@ namespace Bumbua
                     string n = m.name.ToLowerInvariant();
                     bool clothes = n.Contains("clothes");
                     bool skin = n.Contains("skin");
-                    if (clothes || (skin && def.skinTint != Color.white))
+                    if (skin && def.metallic && def.headgear == Headgear.Helmet)
+                    {
+                        // The body below a sealed suit doubles as fitted sleeves and gloves.
+                        // Its original skin weights preserve finger and elbow articulation.
+                        mats[i] = Lit("Pressure liner", new Color(.062f,.079f,.102f), .39f, 0,
+                            Color.black, FinishKind.Leather);
+                        changed = true;
+                    }
+                    else if (clothes || skin)
                     {
                         mats[i] = Costume(m, def, clothes, n.Contains("boot") || n.Contains("shoe") || n.Contains("flats"));
                         changed = true;
@@ -46,15 +121,19 @@ namespace Bumbua
         static Material Costume(Material src, HeroDef def, bool clothes, bool footwear)
         {
             // A custom alias may reuse any power set with a different body or palette.
-            string key = $"{src.GetEntityId()}/{def.suit}/{def.trim}/{def.skinTint}/{def.solidSuit}/{def.metallic}";
+            string key = clothes ? $"{src.GetEntityId()}/{def.suit}/{def.trim}/{def.solidSuit}/{def.metallic}"
+                                 : $"{src.GetEntityId()}/{def.skinTint}";
             if (s_Cache.TryGetValue(key, out var cached) && cached != null) return cached;
             var m = new Material(src) { name = src.name + "_" + def.name };
+            FinishKind kind = FinishKind.Skin;
             if (!clothes)
             {
                 m.SetColor("_BaseColor", def.skinTint);
             }
             else
             {
+                if (s_Weave == null) s_Weave = src.GetTexture("_DetailMap");
+                kind = footwear ? FinishKind.Leather : def.metallic ? FinishKind.Alloy : FinishKind.Fabric;
                 Color c = footwear ? Color.Lerp(def.suit, def.trim, .3f) : def.suit;
                 if (def.solidSuit || def.metallic)
                 {
@@ -63,29 +142,84 @@ namespace Bumbua
                     m.SetColor("_BaseColor", c);
                 }
                 else m.SetColor("_BaseColor", Color.Lerp(Color.white, c * 2.2f, 0.85f));
-                if (def.metallic && !footwear)
+                // HDRP reads metallic and smoothness from R and A of an assigned mask.
+                // Override those channels without discarding the authored G (AO) and B (detail).
+                float metal = kind == FinishKind.Alloy ? .82f : 0f;
+                float smooth = kind == FinishKind.Alloy ? .66f : footwear ? .46f : def.solidSuit ? .39f : .25f;
+                m.SetFloat("_Metallic", metal);
+                m.SetFloat("_Smoothness", smooth);
+                if (m.GetTexture("_MaskMap") != null)
                 {
-                    m.SetFloat("_Metallic", 0.92f);
-                    m.SetFloat("_Smoothness", 0.72f);
+                    m.SetFloat("_MetallicRemapMin", metal);
+                    m.SetFloat("_MetallicRemapMax", metal);
+                    m.SetFloat("_SmoothnessRemapMin", smooth);
+                    m.SetFloat("_SmoothnessRemapMax", smooth);
                 }
-                else m.SetFloat("_Smoothness", def.solidSuit ? 0.45f : m.GetFloat("_Smoothness"));
+                if (kind != FinishKind.Fabric) Grain(m, kind, footwear ? 5f : 11f);
             }
             HDMaterial.ValidateMaterial(m);
+            Register(m, kind);
             s_Cache[key] = m;
             return m;
         }
 
-        static Material Lit(string name, Color c, float smooth, float metal, Color emissive)
+        // A mipmapped linear HDRP detail texture shared by every boot, shell and trim.
+        // Stretch the grain along one axis for directional machining marks on metal.
+        static void Grain(Material m, FinishKind kind, float tiles)
+        {
+            if (s_Grain == null)
+            {
+                const int size = 128;
+                var rng = new System.Random(184);
+                var height = new float[size * size];
+                for (int i = 0; i < height.Length; i++) height[i] = (float)rng.NextDouble() - .5f;
+                var packed = new Color32[height.Length];
+                for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    int i = y * size + x;
+                    float dx = height[y * size + (x + size - 1) % size] - height[y * size + (x + 1) % size];
+                    float dy = height[(i + height.Length - size) % height.Length] - height[(i + size) % height.Length];
+                    // R albedo, G normal Y, B smoothness, A normal X. Neutral is 0.5.
+                    packed[i] = new Color(.5f + height[i] * .14f, .5f + dy * .22f,
+                                          .5f - height[i] * .32f, .5f + dx * .22f);
+                }
+                s_Grain = new Texture2D(size, size, TextureFormat.RGBA32, true, true)
+                {
+                    name = "Suit surface grain", filterMode = FilterMode.Trilinear, anisoLevel = 4
+                };
+                s_Grain.SetPixels32(packed);
+                s_Grain.Apply(true, true);
+            }
+            bool alloy = kind == FinishKind.Alloy;
+            m.SetTexture("_DetailMap", s_Grain);
+            m.SetTextureScale("_DetailMap", new Vector2(alloy ? tiles * .12f : tiles, tiles));
+            m.SetFloat("_DetailAlbedoScale", .36f);
+            m.SetFloat("_DetailNormalScale", alloy ? .18f : .52f);
+            m.SetFloat("_DetailSmoothnessScale", alloy ? .68f : .4f);
+        }
+
+        static Material Lit(string name, Color c, float smooth, float metal, Color emissive, FinishKind kind = FinishKind.Glass)
         {
             string key = $"{name}/{c}/{emissive}/{smooth}/{metal}";
             if (s_Cache.TryGetValue(key, out var m) && m != null) return m;
             m = WeaponModels.Lit(name, c, smooth, metal);
+            if (kind == FinishKind.Alloy) Grain(m, kind, 2f);
+            if (kind == FinishKind.Leather) Grain(m, kind, 10f);
+            if (kind == FinishKind.Fabric && s_Weave != null)
+            {
+                m.SetTexture("_DetailMap", s_Weave);
+                m.SetTextureScale("_DetailMap", new Vector2(7f, 4f));
+                m.SetFloat("_DetailNormalScale", .5f);
+                m.SetFloat("_DetailSmoothnessScale", .4f);
+            }
             if (emissive.maxColorComponent > 0)
             {
                 m.SetColor("_EmissiveColor", emissive);
                 m.SetFloat("_EmissiveExposureWeight", 0f);
-                HDMaterial.ValidateMaterial(m);
             }
+            HDMaterial.ValidateMaterial(m);
+            Register(m, kind);
             s_Cache[key] = m;
             return m;
         }
@@ -131,7 +265,7 @@ namespace Bumbua
             }
 
             // Clockwise silhouette with a bevel and inset face, measured in metres.
-            public void Plate(int slot, float z, float height, Vector2[] outline, int side = 1)
+            public void Plate(int slot, float z, float height, Vector2[] outline, int side = 1, float curve = 0)
             {
                 Vector2 centre = Vector2.zero;
                 foreach (var p in outline) centre += p;
@@ -140,7 +274,7 @@ namespace Bumbua
                 {
                     int index = Mathf.RoundToInt(u * outline.Length) % outline.Length;
                     var p = Vector2.Lerp(centre, outline[index], v < .2f ? 1 : v < .5f ? .98f : v < .9f ? .87f : .001f);
-                    return new Vector3(side * p.x, p.y, z + height * (v < .2f ? 0 : v < .5f ? .68f : v < .9f ? .96f : 1));
+                    return new Vector3(side * p.x, p.y, z - curve*p.x*p.x + height * (v < .2f ? 0 : v < .5f ? .68f : v < .9f ? .96f : 1));
                 }, side * height > 0);
             }
 
@@ -163,8 +297,9 @@ namespace Bumbua
             var dark = Color.Lerp(def.suit, new Color(.035f, .045f, .065f), .34f);
             return new[]
             {
-                Lit("Housing", dark, fabric ? .36f : .58f, fabric ? .04f : .68f, Color.black),
-                Lit("Brushed edge", Color.Lerp(dark, def.trim, .45f), .57f, .76f, Color.black),
+                Lit("Housing", dark, fabric ? .36f : .58f, fabric ? .04f : .68f, Color.black,
+                    fabric ? FinishKind.Fabric : FinishKind.Alloy),
+                Lit("Brushed edge", Color.Lerp(dark, def.trim, .45f), .57f, .76f, Color.black, FinishKind.Alloy),
                 Lit("Smoked glass", Color.Lerp(new Color(.011f,.017f,.025f), def.glow, .045f), .93f, .44f, Color.black),
                 Lit("Optic", def.glow * .36f, .78f, .15f, def.glow * 1.65f)
             };
@@ -206,6 +341,12 @@ namespace Bumbua
                 var elbow = bones.Get(i == 0 ? HumanBodyBones.LeftLowerArm : HumanBodyBones.RightLowerArm);
                 var wrist = bones.Get(i == 0 ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
                 if (elbow == null || wrist == null) continue;
+                if (heavy)
+                {
+                    Vector3 arm = elbow.position - shoulder.position;
+                    Attach(shoulder, "Upper sleeve", Sleeve, finish, shoulder.position,
+                        Quaternion.FromToRotation(Vector3.up, arm), new Vector3(fit, arm.magnitude / .30f, fit));
+                }
                 Vector3 forearm = wrist.position - elbow.position;
                 if (forearm.sqrMagnitude < .001f) continue;
                 Attach(elbow, "Bracer", Bracer, finish, elbow.position,
@@ -217,6 +358,7 @@ namespace Bumbua
         static Mesh Harness(string name, bool heavy, bool runner)
         {
             var s = new Surface();
+            if (heavy) ChestGuard(s);
             float depth = heavy ? -.169f : -.15f;
             s.Plate(0, -.065f, depth + .065f, new Vector2[]
             {
@@ -258,6 +400,52 @@ namespace Bumbua
                 new(.017f,-.047f), new(.006f,-.085f), new(.021f,-.085f), new(-.014f,-.14f), new(-.005f,-.1f), new(-.021f,-.1f)
             } : new Vector2[] { new(0,-.056f), new(.022f,-.089f), new(0,-.127f), new(-.022f,-.089f) });
             return s.Build(name);
+        }
+
+        // Curve the two breastplates around the ribs, leaving the armpits clear for overhead poses.
+        static void ChestGuard(Surface s)
+        {
+            for (int side = -1; side <= 1; side += 2)
+            {
+                s.Plate(0, .121f, .045f, new Vector2[]
+                {
+                    new(.004f,-.036f), new(.106f,.035f), new(.17f,.024f), new(.178f,-.072f),
+                    new(.15f,-.134f), new(.053f,-.177f), new(.009f,-.141f)
+                }, side, 1.24f);
+                s.Plate(1, .157f, .015f, new Vector2[]
+                {
+                    new(.013f,-.046f), new(.111f,.012f), new(.152f,.008f),
+                    new(.137f,-.018f), new(.044f,-.079f), new(.012f,-.074f)
+                }, side, 1.24f);
+                s.Plate(3, .17f, .005f, new Vector2[]
+                {
+                    new(.048f,-.06f), new(.119f,-.015f), new(.119f,-.024f), new(.048f,-.071f)
+                }, side, 1.24f);
+                s.Plate(1, .116f, .042f, new Vector2[]
+                {
+                    new(.007f,-.148f), new(.054f,-.184f), new(.143f,-.145f),
+                    new(.13f,-.192f), new(.047f,-.231f), new(.007f,-.206f)
+                }, side, 1.24f);
+            }
+            s.Plate(2, .14f, .038f, new Vector2[]
+            {
+                new(0,-.022f), new(.041f,-.053f), new(.031f,-.105f), new(0,-.136f),
+                new(-.031f,-.105f), new(-.041f,-.053f)
+            });
+            s.Plate(3, .177f, .004f, new Vector2[]
+            {
+                new(0,-.043f), new(.019f,-.062f), new(0,-.107f), new(-.019f,-.062f)
+            });
+        }
+
+        static Mesh Sleeve()
+        {
+            var s = new Surface();
+            s.Shell(0, 24, (.086f,.07f,.07f,-.07f), (.105f,.085f,.085f,-.085f),
+                (.19f,.078f,.078f,-.078f), (.25f,.064f,.064f,-.064f), (.263f,.056f,.056f,-.056f));
+            s.Shell(1, 24, (.199f,.076f,.076f,-.076f), (.205f,.079f,.079f,-.079f),
+                (.222f,.075f,.075f,-.075f), (.227f,.068f,.068f,-.068f));
+            return s.Build("Upper sleeve");
         }
 
         static Mesh Shoulder()
@@ -310,13 +498,14 @@ namespace Bumbua
                     (-.122f,.003f,.072f,.063f), (-.114f,.052f,.106f,-.011f),
                     (-.094f,.076f,.123f,-.064f), (-.047f,.101f,.136f,-.112f),
                     (-.009f,.107f,.141f,-.123f), (.042f,.11f,.126f,-.13f),
-                    (.089f,.099f,.101f,-.119f), (.121f,.078f,.069f,-.096f),
-                    (.141f,.05f,.038f,-.066f), (.149f,.023f,.009f,-.039f), (.151f,.0005f,-.0145f,-.0155f));
+                    (.089f,.106f,.136f,-.119f), (.121f,.098f,.126f,-.11f),
+                    (.15f,.081f,.109f,-.088f), (.17f,.051f,.081f,-.052f),
+                    (.18f,.027f,.049f,-.019f), (.183f,.0005f,.0155f,.0145f));
                 if (hood)
                 {
                     s.Shell(0, 48, (-.169f,.145f,.066f,-.137f), (-.143f,.123f,.082f,-.151f),
-                        (-.058f,.116f,.076f,-.147f), (.047f,.124f,.108f,-.147f), (.107f,.102f,.113f,-.117f),
-                        (.146f,.065f,.078f,-.072f), (.17f,.0005f,.001f,0f));
+                        (-.058f,.116f,.076f,-.147f), (.047f,.124f,.108f,-.147f), (.107f,.115f,.15f,-.133f),
+                        (.158f,.09f,.119f,-.1f), (.187f,.046f,.071f,-.039f), (.196f,.0005f,.016f,.015f));
                 }
             }
             // Wrap the optic around the temples. The centre is lower than the outer corners.

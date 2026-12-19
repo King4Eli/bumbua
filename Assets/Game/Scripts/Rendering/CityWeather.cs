@@ -73,6 +73,7 @@ namespace Bumbua
             float dt = Time.deltaTime;
             cloud = Mathf.MoveTowards(cloud, front / 3f, dt * .1f);
             Rain = Mathf.MoveTowards(Rain, front == 3 ? 1 : front == 2 ? .62f : 0, dt * .16f);
+            HeroCostume.SetRain(veil ? 0f : Rain);
             foreach (var road in streets)
                 if (road != null)
                 {
@@ -115,6 +116,7 @@ namespace Bumbua
         void OnDestroy()
         {
             Rain = 0;
+            HeroCostume.SetRain(0);
             Forecast = Names[0];
             if (wash != null) Destroy(wash);
         }

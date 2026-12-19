@@ -22,6 +22,8 @@ namespace Bumbua
         readonly float ground;
         readonly List<Vector3> lampHeads;
         readonly Dictionary<string, Transform> cache = new Dictionary<string, Transform>();
+        readonly MeshBuilder windows = new MeshBuilder();
+        readonly System.Random occupants = new System.Random(731);
         Material interior;
         public int Modules { get; private set; }
 
@@ -85,7 +87,8 @@ namespace Bumbua
         }
 
         /// <summary>Builds the block inside <paramref name="block"/> (curb outline). Returns the module count.</summary>
-        public static int Build(GameAssets assets, Rect block, float sidewalk, float curbHeight, Transform parent, List<Vector3> lampHeads)
+        public static int Build(GameAssets assets, Rect block, float sidewalk, float curbHeight, Transform parent,
+            List<Vector3> lampHeads, List<Material> windowMaterials)
         {
             var b = new BenchmarkBlock(assets, parent, curbHeight, lampHeads);
             // Snap the building line to whole bays so every corner closes; the spare goes to the pavement.
@@ -93,6 +96,7 @@ namespace Bumbua
             float d = Mathf.Floor((block.height - 2 * sidewalk) / Bay) * Bay;
             var lot = new Rect(block.center.x - w / 2, block.center.y - d / 2, w, d);
             b.Buildings(lot);
+            b.FinishWindows(windowMaterials);
             b.Street(block, lot);
             // No block-wide reflection probe: from the block centre it sees only the courtyard, and its dark
             // capture showed up as blotches on every street facade at grazing angles. SSR and the sky cover it.
@@ -228,6 +232,7 @@ namespace Bumbua
                 var g = entrance ? kit.entrance : kit.ground;
                 Place(kit.asset, g.wall, new Vector3(p.x, wallY, p.z), face, parent);
                 Place(kit.asset, g.frame, new Vector3(p.x, wallY, p.z), face, parent);
+                if (!entrance) RoomWindow(s, p + Vector3.up * wallY, kit == Factory);
                 if (entrance)
                 {
                     // Front step up to the lifted ground floor.
@@ -245,6 +250,7 @@ namespace Bumbua
                     Vector3 y = new Vector3(p.x, wallY + f * Storey, p.z);
                     Place(kit.asset, m.wall, y, face, parent);
                     Place(kit.asset, m.frame, y, face, parent);
+                    RoomWindow(s, y, kit == Factory);
                 }
                 Place(kit.asset, kit.cornice, new Vector3(p.x, wallY + Storey, p.z), face, parent);
                 Place(kit.asset, kit.crown, new Vector3(p.x, top, p.z), face, parent);
@@ -256,13 +262,20 @@ namespace Bumbua
             }
 
             // Dark rooms behind the glass, the roof slab and the building's collision volume.
-            Vector3 a = origin - s.out_ * .55f, b = origin + s.along * (count * Bay) - s.out_ * (Depth - .55f);
+            // A room shell must also stop short of the perpendicular street at either
+            // corner. Otherwise the end face overlaps 11 m of the next masonry wall.
+            float startInset = first == 0 ? .55f : .05f;
+            float endInset = first + count == s.bays ? .55f : .05f;
+            Vector3 a = origin + s.along * startInset - s.out_ * .55f;
+            Vector3 b = origin + s.along * (count * Bay - endInset) - s.out_ * (Depth - .55f);
             Box(parent, new Vector3(Mathf.Min(a.x, b.x), wallY, Mathf.Min(a.z, b.z)), new Vector3(Mathf.Max(a.x, b.x), top - .2f, Mathf.Max(a.z, b.z)), interior, "Rooms");
             Vector3 c0 = origin, c1 = origin + s.along * (count * Bay) - s.out_ * Depth;
             Vector3 min = new Vector3(Mathf.Min(c0.x, c1.x), top - .25f, Mathf.Min(c0.z, c1.z));
             Vector3 max = new Vector3(Mathf.Max(c0.x, c1.x), top + .05f, Mathf.Max(c0.z, c1.z));
             float jitter = (float)rng.NextDouble() * .02f;   // corner buildings share a height: avoid coplanar roofs
-            Box(parent, min + Vector3.up * jitter, max + Vector3.up * jitter, assets.roofMaterial, "Roof");
+            // Keep the slab fascia behind the parapet instead of coplanar with it.
+            Vector3 inset = new Vector3(.025f, 0, .025f);
+            Box(parent, min + inset + Vector3.up * jitter, max - inset + Vector3.up * jitter, assets.roofMaterial, "Roof");
             var col = parent.gameObject.AddComponent<BoxCollider>();
             col.center = new Vector3((min.x + max.x) / 2, (ground + top) / 2, (min.z + max.z) / 2);
             col.size = new Vector3(max.x - min.x, top - ground, max.z - min.z);
@@ -271,6 +284,78 @@ namespace Bumbua
             // Downpipe at the building's leading edge.
             for (float y = ground; y < top - .6f; y += 1f)
                 Place("modular_metal_gutter", "modular_metal_gutter_section", origin + s.along * .12f + s.out_ * .1f + Vector3.up * y, face, parent);
+        }
+
+        // Apartment glass is 8–19 cm behind the wall. Recess the curtains another
+        // 10 cm so the sash and reveal occlude them naturally as the camera moves.
+        const int Tiles = 4;
+        void RoomWindow(Side side, Vector3 origin, bool warehouse)
+        {
+            int tile = occupants.Next(Tiles * Tiles);
+            // Fewer occupied bays and cooler work lights on the industrial frontage.
+            if (warehouse) tile = tile < 5 ? tile % 3 * 4 : 9 + tile % 7;
+            Vector3 a = origin - side.out_ * .29f + side.along * .32f + Vector3.up * .28f;
+            Vector3 right = side.along * (Bay - .64f);
+            Vector3 up = Vector3.up * 2.06f;
+            Vector2 uv = new Vector2(tile % Tiles + .06f, tile / Tiles + .06f) / Tiles;
+            float span = .88f / Tiles;
+            windows.Quad(0, a, a + up, a + up + right, a + right, uv, uv + Vector2.up * span,
+                uv + Vector2.one * span, uv + Vector2.right * span);
+        }
+
+        void FinishWindows(List<Material> windowMaterials)
+        {
+            if (windows.VertexCount == 0) return;
+            // One small atlas and one draw for the block. The existing day/night
+            // controller drives the emission, with no per-room lights or updates.
+            const int cell = 64, size = Tiles * cell;
+            var atlas = new Texture2D(size, size, TextureFormat.RGBA32, true, true)
+            {
+                name = "Apartment curtains", wrapMode = TextureWrapMode.Clamp
+            };
+            var pixels = new Color32[size * size];
+            for (int tile = 0; tile < Tiles * Tiles; tile++)
+            {
+                bool lit = tile < 9;
+                bool blind = tile % 3 == 1;
+                float lamp = .24f + .52f * (float)occupants.NextDouble();
+                float shade = .36f + .43f * (float)occupants.NextDouble();
+                Color tint = tile % 4 == 0 ? new Color(.68f, .8f, 1f) :
+                    Color.Lerp(new Color(1, .47f, .18f), new Color(1, .81f, .59f), (float)occupants.NextDouble());
+                for (int y = 0; y < cell; y++)
+                for (int x = 0; x < cell; x++)
+                {
+                    float u = (x + .5f) / cell, v = (y + .5f) / cell;
+                    float dx = u - lamp, dy = v - .62f;
+                    float light = .24f + .74f * Mathf.Exp(-7 * (dx * dx + dy * dy));
+                    if (blind && v > shade) light *= y % 4 == 1 ? .31f : .66f;
+                    else if (!blind && Mathf.Abs(u - .5f) > .15f + shade * .09f)
+                        light *= .49f + .19f * Mathf.Sin(u * 86 + v * 1.7f);
+                    int index = (tile / Tiles * cell + y) * size + tile % Tiles * cell + x;
+                    pixels[index] = lit ? tint * light : new Color(.012f, .014f, .018f);
+                }
+            }
+            atlas.SetPixels32(pixels);
+            atlas.Apply(true, true);
+            var cloth = new Material(interior) { name = "Window backings" };
+            cloth.SetColor("_BaseColor", new Color(.25f, .25f, .25f));
+            cloth.SetTexture("_BaseColorMap", atlas);
+            cloth.SetFloat("_UseEmissiveIntensity", 0);
+            cloth.SetTexture("_EmissiveColorMap", atlas);
+            cloth.SetColor("_EmissiveColor", Color.white);
+            HDMaterial.ValidateMaterial(cloth);
+            windowMaterials.Add(cloth);
+            var go = new GameObject("Window backings");
+            go.transform.SetParent(root, false);
+            go.AddComponent<MeshFilter>().sharedMesh = windows.Build("Window backings");
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = cloth;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // Cull with the 3 m facade modules. A large batch would otherwise leave
+            // floating points of light after the last masonry LOD disappears.
+            var lod = go.AddComponent<LODGroup>();
+            lod.SetLODs(new[] { new LOD(.15f, new Renderer[] { renderer }) });
+            lod.RecalculateBounds();
         }
 
         void Rooftop(Side s, Vector3 origin, int count, float top, Transform parent)
@@ -304,10 +389,31 @@ namespace Bumbua
 
         // ------------------------------------------------------------------ street
 
+        const float Mount = 4.4f;
+
+        // The scanned lantern is a bracket fixture. Its arm starts at the
+        // pivot, with the bulb 61 cm forward and 67 cm above it.
+        static Mesh BuildPost()
+        {
+            var mb = new MeshBuilder(1);
+            void Ring(float y0, float y1, float r0, float r1)
+                => CityGenerator.Cylinder(mb, 0, Vector3.up * y0, Vector3.up * y1, r0, r1, 12, 1f);
+            Ring(0, .1f, .215f, .21f);
+            Ring(.1f, .18f, .21f, .155f);
+            Ring(.18f, .68f, .155f, .134f);
+            Ring(.68f, .76f, .134f, .088f);
+            Ring(.76f, Mount + .26f, .088f, .066f);
+            Ring(Mount - .36f, Mount - .32f, .085f, .085f);
+            Ring(Mount + .26f, Mount + .32f, .086f, .085f);
+            Ring(Mount + .32f, Mount + .44f, .085f, 0);
+            return mb.Build("Cast iron lamp post");
+        }
+
         void Street(Rect block, Rect lot)
         {
             var street = new GameObject("Street").transform;
             street.SetParent(root, false);
+            var post = BuildPost();
             const float curbInset = .75f;
             foreach (var s in Sides(new Rect(block.xMin + curbInset, block.yMin + curbInset, block.width - 2 * curbInset, block.height - 2 * curbInset)))
             {
@@ -316,16 +422,27 @@ namespace Bumbua
                 float y = ground;
                 for (float t = 6; t < len - 4; t += 22)
                 {
-                    var lamp = Place("street_lamp_02", null, s.a + s.along * t + Vector3.up * y, face, street);
+                    var foot = s.a + s.along * t + Vector3.up * y;
+                    var lamp = Place("street_lamp_02", null, foot + Vector3.up * Mount, face, street);
                     if (lamp == null) continue;
-                    var b = RendererBounds(lamp);
-                    lampHeads?.Add(new Vector3(b.center.x, b.max.y - .4f, b.center.z) + s.out_ * .4f);
-                    var pole = new GameObject("Pole").transform;
-                    pole.SetParent(lamp.transform, false);
-                    pole.SetPositionAndRotation(new Vector3(b.center.x, b.center.y, b.center.z), Quaternion.identity);
-                    var cap = pole.gameObject.AddComponent<CapsuleCollider>();
-                    cap.radius = .14f; cap.height = b.size.y;
-                    cap.direction = 1;
+                    lampHeads?.Add(foot + Vector3.up * (Mount + .67f) + s.out_ * .61f);
+                    foreach (var renderer in lamp.GetComponentsInChildren<MeshRenderer>())
+                    {
+                        var materials = renderer.sharedMaterials;
+                        for (int i = 0; i < materials.Length; i++)
+                            if (materials[i] != null && materials[i].name.EndsWith("_bulb"))
+                                materials[i] = assets.lampHeadMaterial;
+                        renderer.sharedMaterials = materials;
+                    }
+                    var pole = new GameObject("Lamp post");
+                    pole.transform.SetParent(street, false);
+                    pole.transform.position = foot;
+                    pole.AddComponent<MeshFilter>().sharedMesh = post;
+                    pole.AddComponent<MeshRenderer>().sharedMaterial = assets.lampPoleMaterial;
+                    var cap = pole.AddComponent<CapsuleCollider>();
+                    cap.radius = .14f;
+                    cap.height = Mount + .4f;
+                    cap.center = Vector3.up * (cap.height * .5f);
                 }
                 Vector3 At(float t, float inward) => s.a + s.along * t - s.out_ * inward + Vector3.up * y;
                 Place("fire_hydrant", null, At(len * .3f, 0), face, street);

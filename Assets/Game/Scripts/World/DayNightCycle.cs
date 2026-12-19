@@ -15,12 +15,13 @@ namespace Bumbua
         [Range(0, 24)] public float timeOfDay = 16.5f;
         public float minutesPerGameDay = 48f;
         public float maxSunElevation = 64f;
-        public float sunLux = 110000f, moonLux = 0.8f;
+        public float sunLux = 110000f, moonLux = 3.2f;
         public bool paused;
 
         public Light Sun { get; private set; }
         public Light Moon { get; private set; }
         public float NightFactor { get; private set; }
+        public static bool AfterDark { get; private set; }
 
         Material[] m_WindowMats;
         Material m_LampMat;
@@ -94,12 +95,13 @@ namespace Bumbua
             Moon.enabled = moonUp > 0.001f;
 
             NightFactor = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-6f, 8f, elevation));
+            AfterDark = NightFactor >= .2f;
 
             // Emissive intensities are in nits (cd/m^2); exposure adapts so they read correctly day & night.
             if (m_WindowMats != null)
                 foreach (var m in m_WindowMats)
                     if (m != null) m.SetColor("_EmissiveColor", Color.white * Mathf.Lerp(0f, 7f, NightFactor));
-            if (m_LampMat != null) m_LampMat.SetColor("_EmissiveColor", new Color(1f, 0.82f, 0.6f) * Mathf.Lerp(0f, 6000f, NightFactor));
+            if (m_LampMat != null) m_LampMat.SetColor("_EmissiveColor", new Color(1f, 0.82f, 0.6f) * Mathf.Lerp(0f, 130f, NightFactor));
         }
     }
 }

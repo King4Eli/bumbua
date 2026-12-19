@@ -1,6 +1,6 @@
 # Downtown visual benchmark
 
-The spawn block (block 8,8, the corner where the player starts) is built from scanned, CC0-licensed assets instead of procedural boxes. It is the test case for a city-wide asset pipeline. Nothing has been rolled out beyond this block yet.
+The spawn block (8,8) uses modular CC0 buildings and scanned materials. The surrounding high-rises and suburbs are procedural. Two downtown avenues share a set of custom bus shelters and parking pay stations.
 
 ## Pipeline
 
@@ -19,48 +19,49 @@ The spawn block (block 8,8, the corner where the player starts) is built from sc
    - Ground floors have entrances with steps, wall lamps and cameras. Upper floors use the kit's windows, with matching sills on the top floor.
    - Each building has a belt course, a crown, a courtyard elevation, party walls, dark interior shells behind the glass, a roof with AC units and ducts, and downpipes.
    - The pavement has scanned concrete, street lamps (wired into the night lighting), hydrants, bins, bags, benches, planters with shrubs, utility boxes and manholes.
-   - One realtime reflection probe covers the block.
+   - Lanterns sit on cast iron posts. The nearest street lamps use the light pool. A single batch of recessed window panels uses a 16-tile atlas of curtains and blinds driven by the day/night cycle.
+6. `Transit.cs` builds two shared meshes and a sign atlas at startup. The glass shelters and meters have collision, distance culling and damage registration. They are scenery. There is no bus service or parking payment system.
 
 Credits for each asset are in `Assets/Game/Art/ThirdParty/PolyHaven/CREDITS.md`.
 
 ## Validation
 
-Run `benchmark` through `Temp/bumbua_cmd.txt` with the editor open. It captures `Temp/shots/b01`–`b09` at 2× resolution and logs the frame rate per view.
+With the saved Main scene open by itself, run **Tools > AlterHero > Check Visuals** or send `photocheck` through `Temp/bumbua_cmd.txt`. The check starts the city with a virtual gamepad, hides the HUD and parks the gameplay camera at reproducible viewpoints. The simulation stays live, so pedestrians and traffic may vary between runs.
 
-## Missing assets
+- Compare `Temp/visual-west.png` with `Temp/visual-west-no-ssr.png` to isolate reflections. `Temp/visual-native.png` shows the same view at the current Game view resolution. Other captures use 2× resolution.
+- Check the two sides of the sedan, the bus shelter, Zenith and Aegis. The dusk sequence covers the street, window lights and taxi. The final view returns to daylight.
+- `Temp/visuals.txt` records the checks and the names of the captured views. Inspect the images for glare, clipping and surface artifacts. These checks do not compare pixels automatically.
 
-None of these is available as CC0 on Poly Haven. Each needs a paid or licensed pack, or custom modelling.
+The separate `benchmark` command records frame rates and recreates the `Temp/shots` directory.
 
-| Need | Status |
-|---|---|
-| High-rise kits (glass curtain wall, Art Deco or Gothic stone towers like the references) | Missing. The benchmark is a mid-rise historic block; the surrounding towers are still procedural. |
-| Traffic lights, street-name signs, parking meters, bus shelters, billboards, banners | Missing. The procedural signals remain. |
-| Realistic broadleaf street trees with LODs | Missing. The only Poly Haven trees are millions of triangles (`tree_small_02` has 4.6M) and are unusable in a game. |
-| Road decals: cracks, patches, oil stains, wet puddles, painted arrows | Missing. Only manhole covers are modelled. |
-| Storefront interiors, signage and awnings for the factory kit | Missing. |
-| Vehicles (several modern cars, taxi, bus, truck) | Not on Poly Haven. The car is still the Blender sedan. |
-| Characters (scanned humans, clothing, hair cards) | Not on Poly Haven. The MPFB characters remain. |
+## Asset coverage
+
+| Area | Current coverage | Further work |
+|---|---|---|
+| Buildings | Modular mid-rise apartments and industrial buildings at spawn | High-rise kits, storefronts and interior geometry |
+| Street | Custom transit shelters, pay stations, signals and scanned street furniture | Street names, billboards, awnings and more tree varieties |
+| Roads | Scanned paving, manholes and painted lane markings | Asphalt patches, oil stains and turn arrows |
+| Vehicles | Blender sedan with a separate taxi assembly on yellow cars | More body types, buses and trucks |
+| Characters | Rigged MPFB models with fabric, armour and rain response | Hair cards and individually fitted clothing |
 
 ## Rendering limitations
 
-- **No interior mapping.** The windows show a dark box behind the glass, with no room interiors and no lit rooms at night.
+- The lit panels create depth behind the window frames. Rooms in the modular block have no walkable interiors.
 - **No precomputed occlusion culling.** The city is generated at runtime, so Unity's baked occlusion (Umbra) cannot run. Only frustum culling and the LODs reduce the load.
-- **One reflection probe.** It renders once when the block is built. It doesn't update with time of day or weather, and the rest of the city has no local probes.
+- Reflections use the sky and screen-space information. A single probe inside the block captured the courtyard and darkened the street facades, so the block no longer uses it.
 - **Mid-rise kit only.** The pieces are 3 m storeys. They suit 3–6 storey blocks, not 40-storey towers.
 - **Destruction disabled here.** The benchmark buildings aren't registered with `WorldDamage`, so explosions don't break them.
 - **Some combinations are unused.** Corner piers, fire escapes, roller shutters and the angled modules aren't placed yet.
 
 ## Performance
 
-Measured in the Unity editor on an RTX 3050 Ti laptop with a 4 GB GPU, capturing at 2× resolution. A built player will run faster.
+These historical measurements predate the added window panels, lamp posts and transit props. They were taken in the Unity editor on an RTX 3050 Ti laptop with a 4 GB GPU, capturing at 2× resolution.
 
 - The block holds 2,001 module instances with 1,791 LODGroups. At full detail, the apartment kit is 270k triangles and the warehouse kit 175k (all pieces); the reduced levels are 35% and 12% of those.
 - Frame rate across eight review views in the last full run: 22–31 fps. The first visit to a view can stall for a few seconds while HDRP compiles new shader variants. Street views (22–25 fps) are slower than the close-up (29 fps) and the look-up shot (30–35 fps).
 - No runtime static batching. It needs CPU-readable meshes and would double memory. Draw calls rely on the SRP batcher and instanced materials.
-- Repository size: the converted assets take 383 MB in `Assets/Game/Art/ThirdParty`, mostly 2K textures and repacked mask maps. Git LFS is recommended before adding more.
+- Repository size: the converted assets take 383 MB in `Assets/Game/Art/ThirdParty`, mostly 2K textures and repacked mask maps. FBX and PNG files use Git LFS.
 
-## Open issues
+## Street review
 
-1. **Speckled dark blotches** on shaded brick and plaster facades seen at grazing angles, further down the street. The close-up is clean. Ruled out by A/B screenshots: shadow bias, sun contact shadows, LOD switching, micro-shadowing, SSAO, SSGI resolution, SSGI off, the block reflection probe (now removed) and the texture channels. Next suspect: SSR in PBR-accumulation mode on rough surfaces. That test (`b11_west_no_ssr`) is in the review sequence but hasn't run yet.
-2. **Shade is very dark** overall at 15:48. The sun is north-east, so two of the block's four street faces are in shade.
-3. **Plain corners.** Facades meet as plain planes; the kit's corner piers aren't placed yet.
+The same dark streaks appeared with screen-space reflections enabled and disabled. Room shells at the corners extended into the neighbouring street facade. Insetting their ends by 55 cm and moving the roof fascia behind the parapet cleared the prominent streaks in the west view. The corners still meet at straight seams. Check the shaded side at 15:48 when changing the wall kits or the lighting.
